@@ -10,6 +10,9 @@ on:
       usdt:
         description: 'Başlangıç özkaynağı (USDT)'
         default: '100'
+      risk:
+        description: 'İşlem başı risk USDT (boş = %0,25)'
+        default: ''
 
 permissions:
   contents: read
@@ -28,7 +31,7 @@ jobs:
       - name: Testler
         run: node test/masa.test.js && node test/masa-hesap.test.js
       - name: Simülasyon
-        run: node test/masa-hesap.js "${{ github.event.inputs.gun || '30' }}" "${{ github.event.inputs.usdt || '100' }}" 40 "$RUNNER_TEMP/masa-hesap.json"
+        run: node test/masa-hesap.js "${{ github.event.inputs.gun || '30' }}" "${{ github.event.inputs.usdt || '100' }}" 40 "$RUNNER_TEMP/masa-hesap.json" "${{ github.event.inputs.risk }}"
       - uses: actions/upload-artifact@v4
         with:
           name: masa-hesap

@@ -24,4 +24,11 @@ t('BTC aşağı + açık işlem varken ikinci sinyal bekle (puan 55), aynı coin
   var r = S.simuleHesap([{ t: h4[41].time, coin: 'AAA', trader: 'kirilim', plan: plan, fiyat: 103 }, { t: h4[41].time, coin: 'BBB', trader: 'guc', plan: plan, fiyat: 103 }, { t: h4[42].time, coin: 'AAA', trader: 'guc', plan: plan, fiyat: 103 }], { AAA: h4, BBB: h4 }, btcAsagi, { AAA: { contractSize: 0.1, minVol: 1 }, BBB: { contractSize: 0.1, minVol: 1 } }, 100, bas);
   assert.deepStrictEqual(r.kararlar, { onay: 1, bekle: 1, ayniCoin: 1 }, JSON.stringify(r.kararlar));
 });
-console.log(n + ' test geçti');
+
+(function () {
+  var assert2 = require('assert');
+  var r = S.simuleHesap([{ t: h4[41].time, coin: 'AAA', trader: 'kirilim', plan: plan, fiyat: 103 }, { t: h4[41].time, coin: 'BBB', trader: 'guc', plan: plan, fiyat: 103 }, { t: h4[41].time, coin: 'CCC', trader: 'guc', plan: plan, fiyat: 103 }], { AAA: h4, BBB: h4, CCC: h4 }, btcD, { AAA: { contractSize: 0.1, minVol: 1 }, BBB: { contractSize: 0.1, minVol: 1 }, CCC: { contractSize: 0.1, minVol: 1 } }, 100, bas, 25);
+  assert2.deepStrictEqual(r.kararlar, { onay: 2, havuz: 1 }, JSON.stringify(r.kararlar));
+  var k = r.islemler[0]; assert2(Math.abs(k.riskUsdt - 25) < 1, JSON.stringify(k)); assert2(r.bitisUsdt > 140, r.bitisUsdt);
+  console.log('ok sabit 25 USDT risk: boyut ~25 USDT, havuz 2 işlem'); console.log('4 test geçti');
+})();
