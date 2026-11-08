@@ -900,7 +900,7 @@ __MODUL["trader-masasi/profesor.js"] = function (module, exports, require) {
 // Sert kurallar sırayla (ilk tutan ret), sonra 100 puanlık yumuşak sistem (70 altı bekle, 50 altı ret).
 'use strict';
 var AYAR = {
-  minRR: 1.5, maxAcik: 2, riskTavan: 40, riskIslem: 20, gunlukZarar: 20, eskiDk: 45, shortKapali: true,
+  minRR: 1.5, maxAcik: 2, riskTavan: 40, riskIslem: 20, riskGercek: 0.25, gunlukZarar: 20, eskiDk: 45, shortKapali: true,
   bekleEsik: 70, retEsik: 50, gozlemGun: 28, karneMin: 30
 };
 var KURAL = {
@@ -1333,10 +1333,10 @@ async function izle(getJson, onceki, simdi, borsa, getText) {
       if (durum.kilit) not = 'kilit: acil durdurma açık, yeni emir yok';
       else if (durumBorsa.pozisyonlar.some(function (x) { return x.sembol === sembol; }) || durumBorsa.emirler.some(function (x) { return x.sembol === sembol; })) not = 'borsada bu coinde işlem/emir var';
       else if (durumBorsa.pozisyonlar.length + durumBorsa.emirler.length >= P.AYAR.maxAcik) not = 'borsada açık işlem sınırı dolu (' + P.AYAR.maxAcik + ')';
-      else if (gun * durumBorsa.ozkaynak * P.AYAR.riskIslem / 100 <= -durumBorsa.ozkaynak * P.AYAR.gunlukZarar / 100) not = 'günlük zarar sınırı';
+      else if (gun * durumBorsa.ozkaynak * P.AYAR.riskGercek / 100 <= -durumBorsa.ozkaynak * P.AYAR.gunlukZarar / 100) not = 'günlük zarar sınırı';
       if (!not) {
         var dt = await borsa.c.detay(sembol), limit = Math.max(q.planGiris[0], q.planGiris[1]);
-        var hb = E.boyut({ stop: q.stop, tp1: q.tp1 }, limit, durumBorsa.ozkaynak, borsa.risk || P.AYAR.riskIslem, dt);
+        var hb = E.boyut({ stop: q.stop, tp1: q.tp1 }, limit, durumBorsa.ozkaynak, borsa.risk || P.AYAR.riskGercek, dt);
         if (hb.hata) not = hb.hata;
         else {
           var oid = E.oidUret(q.trader, q.coin, q.tetik), govde = E.acGovde(sembol, limit, hb, q, dt, oid);
