@@ -1,5 +1,5 @@
 // Profesör (Trader Masası) — Google Apps Script sürümü. ÜRETİLMİŞ DOSYA, elle düzenleme: node apps-script/derle.js
-// Kaynak: hesap.js, tarayici/tara.js, trader-masasi/ajanlar.js, trader-masasi/profesor.js, trader-masasi/emir.js, trader-masasi/haber.js, trader-masasi/izle.js + apps-script/calisma.js. Saatlik tetik: kur() bir kez çalıştırılır. Panel: web uygulaması (doGet).
+// Kaynak: hesap.js, tarayici/tara.js, trader-masasi/ajanlar.js, trader-masasi/profesor.js, trader-masasi/emir.js, trader-masasi/haber.js, trader-masasi/izle.js, trader-masasi/kapat.js + apps-script/calisma.js. Saatlik tetik: kur() bir kez çalıştırılır. Panel: web uygulaması (doGet).
 var __MODUL = {}, __ONBELLEK = {};
 function __coz(kim, ad) { if (ad.charAt(0) !== ".") return ad; var p = kim.split("/"); p.pop(); ad.split("/").forEach(function (s) { if (s === "..") p.pop(); else if (s !== ".") p.push(s); }); return p.join("/"); }
 function _require(ad) { if (__ONBELLEK[ad]) return __ONBELLEK[ad].exports; var m = { exports: {} }; __ONBELLEK[ad] = m; var fn = __MODUL[ad]; if (!fn) throw new Error("modül yok: " + ad); fn(m, m.exports, function (x) { return _require(__coz(ad, x)); }); return m.exports; }
@@ -1412,8 +1412,57 @@ if (require.main === module) {
 }
 
 };
+// ---- trader-masasi/kapat.js ----
+__MODUL["trader-masasi/kapat.js"] = function (module, exports, require) {
+// Profesör acil durdurma (kill switch) ve kilit açma. Kullanım:
+//   node trader-masasi/kapat.js durdur <onceki.json> <cikti.json>  → kilit koyar, Profesör'ün bekleyen emirlerini iptal eder, canlı pozisyonlarını piyasa emriyle kapatır
+//   node trader-masasi/kapat.js ac <onceki.json> <cikti.json>      → kilidi kaldırır (yeni emirler yine verilebilir)
+// Anahtar ortamdan (MEXC_API_KEY/SECRET). Elle açılmış pozisyon ve emirlere DOKUNMAZ (yalnız externalOid 'prof…' ve kayıttaki canlı coinler).
+'use strict';
+var E = require('./emir.js');
+async function durdur(durum, c, bildir) {
+  var rapor = [], hata = [], simdi = Date.now();
+  durum.kilit = simdi;
+  var canliCoin = {}; durum.acik.forEach(function (p) { if (p.canli) canliCoin[p.coin + '_USDT'] = p; });
+  try {
+    var em = await c.emirler(), iptal = em.filter(function (o) { return E.bizim(o) || canliCoin[o.symbol]; });
+    for (var i = 0; i < iptal.length; i++) { await c.iptal(iptal[i].orderId); rapor.push(iptal[i].symbol + ' emri iptal'); }
+  } catch (e) { hata.push('emir iptal: ' + e.message); }
+  try {
+    var poz = (await c.pozisyonlar()).filter(function (x) { return canliCoin[x.symbol]; });
+    for (var j = 0; j < poz.length; j++) { await c.kapat(poz[j]); rapor.push(poz[j].symbol + ' pozisyonu piyasa emriyle kapatıldı'); }
+  } catch (e) { hata.push('pozisyon kapatma: ' + e.message); }
+  try {
+    var st = (await c.stoplar()).filter(function (s) { return canliCoin[s.symbol]; });
+    if (st.length) { await c.stopIptal(st.map(function (s) { return s.id; })); rapor.push(st.length + ' stop emri iptal'); }
+  } catch (e) { hata.push('stop iptal: ' + e.message); }
+  if (!hata.length) {
+    durum.acik = durum.acik.filter(function (p) {
+      if (!p.canli) return true;
+      durum.kapali.push({ coin: p.coin, trader: p.trader, t: p.t, bitis: Math.floor(simdi / 1000), giris: p.giris || null, stop: p.stop0 || p.stop, r: 0, neden: 'acil', sanal: false, gozlem: false, canli: true, vol: p.vol });
+      return false;
+    });
+  }
+  var metin = 'ACİL DURDURMA: kilit kondu, yeni emir yok. ' + (rapor.length ? rapor.join('; ') : 'borsada Profesör emri/pozisyonu yoktu') + (hata.length ? '. HATA: ' + hata.join(' | ') + ' — MEXC\'i elle kontrol edin.' : '.');
+  if (bildir) bildir(metin);
+  return { rapor: rapor, hata: hata, metin: metin };
+}
+module.exports = { durdur: durdur };
+if (require.main === module) {
+  var fs = require('fs'), islem = process.argv[2], onceki = process.argv[3], cikti = process.argv[4] || 'masa.json', durum;
+  try { durum = JSON.parse(fs.readFileSync(onceki, 'utf8')); } catch (e) { console.error('Durum okunamadı: ' + e.message); process.exit(1); }
+  var tg = process.env.TELEGRAM_TOKEN, chat = process.env.TELEGRAM_CHAT || '6930722980';
+  var bildir = function (m) { console.log(m); return E.telegram(tg, chat, '🎓 Profesör: ' + m); };
+  if (islem === 'ac') { durum.kilit = null; fs.writeFileSync(cikti, JSON.stringify(durum)); bildir('Kilit kaldırıldı; Profesör yeniden emir verebilir.').then(function () { process.exit(0); }); }
+  else if (islem === 'durdur') {
+    var c; try { c = E.istemci(process.env.MEXC_API_KEY, process.env.MEXC_API_SECRET); } catch (e) { durum.kilit = Date.now(); fs.writeFileSync(cikti, JSON.stringify(durum)); console.error('Anahtar yok: yalnız kilit kondu, borsa işlemi yapılamadı. ' + e.message); process.exit(2); }
+    durdur(durum, c, bildir).then(function (r) { fs.writeFileSync(cikti, JSON.stringify(durum)); process.exit(r.hata.length ? 3 : 0); }, function (e) { console.error('Hata: ' + e.message); fs.writeFileSync(cikti, JSON.stringify(durum)); process.exit(1); });
+  } else { console.error('Kullanım: kapat.js durdur|ac <onceki.json> <cikti.json>'); process.exit(1); }
+}
+
+};
 // ---- apps-script/calisma.js ----
-// Apps Script çalışma katmanı (Kod.gs'in sonuna eklenir; derle.js). Yalnız KAĞIT mod: anahtar yok, emir yok (Burak 6 Kas 2026 "durdur her şeyi").
+// Apps Script çalışma katmanı (Kod.gs'in sonuna eklenir; derle.js). Mod Script Properties MASA_MODU: kagit (varsayılan) | kuru (hesabı okur, emri göndermez) | acik (gerçek emir). Anahtarı YALNIZ Burak yazar: MEXC_API_KEY, MEXC_API_SECRET (isteğe bağlı TELEGRAM_TOKEN, TELEGRAM_CHAT).
 // Durum: Drive'da profesor-masa.json (kimliği Script Properties MASA_DOSYA). Panel: doGet (index.html, HtmlService), veri: veriAl().
 // Kurulum (bir kez, editörden): kur()  → saatlik tetikleyici + ilk tarama. Elle tarama: saatlik(). Özet: durum().
 var MASA_AYAR = { dosyaAd: 'profesor-masa.json', ozellik: 'MASA_DOSYA', bekleMs: 60, denemeSayisi: 2 };
@@ -1437,6 +1486,27 @@ function _getText(url) {
   }
   return Promise.reject(new Error('erişilemedi'));
 }
+// MEXC istemcisi için fetch köprüsü (emir.js istemci: fetchFn(url, {method, headers, body}) → {status, json()})
+function _borsaFetch(url, sec) {
+  sec = sec || {};
+  var o = { method: (sec.method || 'GET').toLowerCase(), muteHttpExceptions: true, followRedirects: true, headers: sec.headers || {} };
+  if (sec.body) { o.payload = sec.body; o.contentType = 'application/json'; delete o.headers['Content-Type']; }
+  var r = UrlFetchApp.fetch(url, o), t = r.getContentText();
+  return Promise.resolve({ ok: r.getResponseCode() === 200, status: r.getResponseCode(), json: function () { return Promise.resolve(JSON.parse(t)); }, text: function () { return Promise.resolve(t); } });
+}
+function _ozellik(ad) { return (PropertiesService.getScriptProperties().getProperty(ad) || '').trim(); }
+function _telegram(metin) {
+  var tk = _ozellik('TELEGRAM_TOKEN'), ch = _ozellik('TELEGRAM_CHAT');
+  if (!tk || !ch) return;
+  try { UrlFetchApp.fetch('https://api.telegram.org/bot' + tk + '/sendMessage', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ chat_id: ch, text: '🎓 Profesör: ' + metin }), muteHttpExceptions: true }); } catch (e) { /* sessiz */ }
+}
+function _borsa() {
+  var mod = _ozellik('MASA_MODU') || 'kagit';
+  if (mod !== 'kuru' && mod !== 'acik') return null;
+  var E = _require('trader-masasi/emir.js');
+  try { return { mod: mod, c: E.istemci(_ozellik('MEXC_API_KEY'), _ozellik('MEXC_API_SECRET'), _borsaFetch), risk: Number(_ozellik('MASA_RISK')) || 0, bildir: function (m) { console.log('[' + mod + '] ' + m); if (mod === 'acik') _telegram(m); } }; }
+  catch (e) { console.error('Anahtar yok, kağıt modda çalışılıyor: ' + e.message); return null; }
+}
 function _dosya() {
   var p = PropertiesService.getScriptProperties(), id = p.getProperty(MASA_AYAR.ozellik);
   if (id) { try { return DriveApp.getFileById(id); } catch (e) { /* silinmiş, yenisi açılır */ } }
@@ -1454,10 +1524,11 @@ async function saatlik() {
   if (!kilit.tryLock(5000)) { console.log('Önceki tarama sürüyor, atlandı'); return null; }
   try {
     var I = _require('trader-masasi/izle.js'), onceki = masaOku(), bas = Date.now();
-    var s = await I.izle(_getJson, onceki, null, null, _getText);
+    var s = await I.izle(_getJson, onceki, null, _borsa(), _getText);
     s.calisma = { sure: Date.now() - bas, yer: 'apps-script' };
     masaYaz(s);
-    console.log('Profesör [kağıt/apps-script]: ' + s.taranan + ' coin, BTC ' + s.btcYon + ', açık ' + s.acik.length + ' (kağıt ' + s.ozet.havuz.acik + '), kapanan ' + s.kapali.length + ', karar ' + s.kararlar.length + ', hata ' + s.hatalar.length + ', süre ' + Math.round(s.calisma.sure / 1000) + ' sn');
+    (s.kuru || []).forEach(function (k) { console.log(k.metin); });
+    console.log('Profesör [' + s.mod + '/apps-script]: ' + s.taranan + ' coin, BTC ' + s.btcYon + ', açık ' + s.acik.length + ' (kağıt ' + s.ozet.havuz.acik + '), kapanan ' + s.kapali.length + ', karar ' + s.kararlar.length + ', hata ' + s.hatalar.length + (s.borsa ? ', özkaynak ' + s.borsa.ozkaynak + ' USDT, borsa poz ' + s.borsa.pozisyonlar.length + ' emir ' + s.borsa.emirler.length : '') + ', süre ' + Math.round(s.calisma.sure / 1000) + ' sn');
     if (s.hatalar.length) console.log('Hatalar: ' + s.hatalar.join(' | '));
     return s;
   } catch (e) {
@@ -1465,6 +1536,13 @@ async function saatlik() {
     throw e;
   } finally { kilit.releaseLock(); }
 }
+// ACİL DURDUR: kilit koyar, Profesör'ün emirlerini iptal eder, canlı pozisyonlarını kapatır. Editörden çalıştırılır.
+async function acilDurdur() {
+  var K = _require('trader-masasi/kapat.js'), d = masaOku() || { acik: [], kapali: [] }, c = null;
+  try { c = _require('trader-masasi/emir.js').istemci(_ozellik('MEXC_API_KEY'), _ozellik('MEXC_API_SECRET'), _borsaFetch); } catch (e) { d.kilit = Date.now(); masaYaz(d); console.error('Anahtar yok: yalnız kilit kondu'); return; }
+  var r = await K.durdur(d, c, _telegram); masaYaz(d); console.log(r.metin); return r;
+}
+function kilidiAc() { var d = masaOku(); if (!d) return; d.kilit = null; masaYaz(d); console.log('Kilit kaldırıldı'); _telegram('Kilit kaldırıldı.'); }
 // Bir kez çalıştırılır: eski tetikleyicileri temizler, saatlik tetikleyici kurar, ilk taramayı yapar.
 async function kur() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'saatlik') ScriptApp.deleteTrigger(t); });

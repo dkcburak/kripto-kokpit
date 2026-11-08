@@ -4,7 +4,7 @@
 'use strict';
 var fs = require('fs'), path = require('path');
 var KOK = path.join(__dirname, '..');
-var MODULLER = ['hesap.js', 'tarayici/tara.js', 'trader-masasi/ajanlar.js', 'trader-masasi/profesor.js', 'trader-masasi/emir.js', 'trader-masasi/haber.js', 'trader-masasi/izle.js'];
+var MODULLER = ['hesap.js', 'tarayici/tara.js', 'trader-masasi/ajanlar.js', 'trader-masasi/profesor.js', 'trader-masasi/emir.js', 'trader-masasi/haber.js', 'trader-masasi/izle.js', 'trader-masasi/kapat.js'];
 
 function oku(p) { return fs.readFileSync(path.join(KOK, p), 'utf8'); }
 

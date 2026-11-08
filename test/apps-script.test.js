@@ -7,6 +7,10 @@ function seri(adet, adim, bitis, fiyat, egim) { var o = []; for (var i = 0; i < 
 function paket(m) { return { success: true, data: { time: m.map(function (x) { return x.time; }), open: m.map(function (x) { return x.open; }), high: m.map(function (x) { return x.high; }), low: m.map(function (x) { return x.low; }), close: m.map(function (x) { return x.close; }), vol: m.map(function (x) { return x.vol; }) } }; }
 function cevap(url) {
   var coinler = ['BTC', 'ETH', 'SOL'];
+  if (/contract\/detail\?symbol=/.test(url)) return { success: true, data: { symbol: 'SOL_USDT', contractSize: 0.1, minVol: 1, priceUnit: 0.01 } };
+  if (/private\/account\/assets/.test(url)) return { success: true, data: [{ currency: 'USDT', equity: 100, availableBalance: 100 }] };
+  if (/open_positions|open_orders|stoporder/.test(url)) return { success: true, data: [] };
+  if (/order\/create/.test(url)) return { success: true, data: { orderId: '777' } };
   if (/ticker$/.test(url)) return { success: true, data: coinler.map(function (c) { return { symbol: c + '_USDT', amount24: 9e8, lastPrice: 100, fundingRate: 0.0001 }; }) };
   if (/detail$/.test(url)) return { success: true, data: [] };
   if (/funding_rate/.test(url)) return { success: true, data: { resultList: [{ fundingRate: 0.0001 }, { fundingRate: 0.0001 }, { fundingRate: 0.0001 }] } };
@@ -25,7 +29,7 @@ function ortam() {
   function dosya(id) { return { getId: function () { return id; }, getBlob: function () { return { getDataAsString: function () { return dosyalar[id]; } }; }, setContent: function (s) { dosyalar[id] = s; } }; }
   var s = {
     console: console, Date: SahteDate, Math: Math, JSON: JSON, Promise: Promise, Error: Error, Number: Number, String: String, Array: Array, Object: Object, RegExp: RegExp, encodeURIComponent: encodeURIComponent, setTimeout: setTimeout,
-    UrlFetchApp: { fetch: function (url, o) { istekler.push(url); var c = cevap(url); return { getResponseCode: function () { return c === null ? 404 : 200; }, getContentText: function () { return typeof c === 'string' ? c : JSON.stringify(c); } }; } },
+    UrlFetchApp: { fetch: function (url, o) { istekler.push(url); (s.ic.secenekler = s.ic.secenekler || []).push({ url: url, o: o }); var c = cevap(url); return { getResponseCode: function () { return c === null ? 404 : 200; }, getContentText: function () { return typeof c === 'string' ? c : JSON.stringify(c); } }; } },
     Utilities: { sleep: function () { }, Charset: { UTF_8: 'utf8' }, computeHmacSha256Signature: function (m, k) { return Array.from(crypto.createHmac('sha256', k).update(m).digest()).map(function (b) { return b > 127 ? b - 256 : b; }); } },
     PropertiesService: { getScriptProperties: function () { return { getProperty: function (k) { return ozellik[k] || null; }, setProperty: function (k, v) { ozellik[k] = v; } }; } },
     DriveApp: { createFile: function (ad, icerik) { var id = 'd' + Object.keys(dosyalar).length; dosyalar[id] = icerik; return dosya(id); }, getFileById: function (id) { if (!(id in dosyalar)) throw new Error('yok'); return dosya(id); } },
@@ -73,6 +77,30 @@ var testler = [
     var s = ortam(); vm.createContext(s); vm.runInContext(P.kod, s);
     s.LockService.getScriptLock().tryLock();
     assert.strictEqual(await s.saatlik(), null);
+  }),
+  t('kuru mod: hesabı okur, emri yazar ama create göndermez', async function () {
+    var s = ortam(); vm.createContext(s); vm.runInContext(P.kod, s);
+    s.ic.ozellik.MASA_MODU = 'kuru'; s.ic.ozellik.MEXC_API_KEY = 'k'; s.ic.ozellik.MEXC_API_SECRET = 'g';
+    var r = await s.saatlik();
+    assert.strictEqual(r.mod, 'kuru'); assert.strictEqual(r.borsa.ozkaynak, 100);
+    assert(r.kuru.some(function (k) { return /KURU/.test(k.metin) && /SOL/.test(k.metin); }), JSON.stringify(r.kuru) + r.hatalar);
+    assert(!s.ic.istekler.some(function (u) { return /order\/create/.test(u); }), 'kuru modda emir gönderilmemeli');
+  }),
+  t('acik mod: imzalı create gönderilir (ApiKey, Signature, JSON gövde)', async function () {
+    var s = ortam(); vm.createContext(s); vm.runInContext(P.kod, s);
+    s.ic.ozellik.MASA_MODU = 'acik'; s.ic.ozellik.MEXC_API_KEY = 'k'; s.ic.ozellik.MEXC_API_SECRET = 'g';
+    await s.saatlik();
+    var c = s.ic.secenekler.filter(function (x) { return /order\/create/.test(x.url); });
+    assert.strictEqual(c.length, 1);
+    assert.strictEqual(c[0].o.method, 'post'); assert.strictEqual(c[0].o.headers.ApiKey, 'k'); assert(/^[0-9a-f]{64}$/.test(c[0].o.headers.Signature));
+    var g = JSON.parse(c[0].o.payload); assert.strictEqual(g.symbol, 'SOL_USDT'); assert.strictEqual(g.side, 1); assert(g.stopLossPrice > 0);
+  }),
+  t('anahtarsız kuru/acik kağıda düşer; acilDurdur anahtarsız yalnız kilit koyar; kilidiAc kaldırır', async function () {
+    var s = ortam(); vm.createContext(s); vm.runInContext(P.kod, s);
+    s.ic.ozellik.MASA_MODU = 'acik';
+    var r = await s.saatlik(); assert.strictEqual(r.mod, 'kagit');
+    await s.acilDurdur(); assert(JSON.parse(s.veriAl()).kilit > 0);
+    s.kilidiAc(); assert.strictEqual(JSON.parse(s.veriAl()).kilit, null);
   }),
   t('index.html: raw.githubusercontent yerine google.script.run, base _top', function () {
     assert(P.panel.indexOf('google.script.run') > 0 && P.panel.indexOf('.veriAl()') > 0);
