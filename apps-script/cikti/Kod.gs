@@ -900,7 +900,7 @@ __MODUL["trader-masasi/profesor.js"] = function (module, exports, require) {
 // Sert kurallar sırayla (ilk tutan ret), sonra 100 puanlık yumuşak sistem (70 altı bekle, 50 altı ret).
 'use strict';
 var AYAR = {
-  minRR: 1.5, maxAcik: 2, riskTavan: 3, riskIslem: 0.25, gunlukZarar: 20, eskiDk: 45, shortKapali: true,
+  minRR: 1.5, maxAcik: 2, riskTavan: 4, riskIslem: 2, gunlukZarar: 20, eskiDk: 45, shortKapali: true,
   bekleEsik: 70, retEsik: 50, gozlemGun: 28, karneMin: 30
 };
 var KURAL = {
