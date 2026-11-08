@@ -79,7 +79,7 @@ var testler = [
   t('kuru mod: onaylı Kırılım sinyali yazılır, emir gönderilmez, kağıt işlem sürer', async function () {
     var b = borsaYap('kuru');
     var s = await I.izle(sahte(['BTC', 'SOL'], 'SOL'), null, SIMDI, b);
-    assert(s.mod === 'kuru' && s.kuru.length === 1 && /SOL LONG 1 kontrat @ 105 .* risk 0.70 USDT/.test(s.kuru[0].metin), JSON.stringify(s.kuru));
+    assert(s.mod === 'kuru' && s.kuru.length === 1 && /SOL LONG 28 kontrat @ 105 .* risk 19.64 USDT/.test(s.kuru[0].metin), JSON.stringify(s.kuru));
     assert(!b.log.some(function (x) { return /^ac /.test(x); }) && s.borsa.ozkaynak === 100);
     var p = s.acik.filter(function (x) { return x.coin === 'SOL' && x.trader === 'kirilim'; })[0]; assert(p && !p.canli && !p.sanal);
   }),
@@ -87,7 +87,7 @@ var testler = [
     var b = borsaYap('acik');
     var s1 = await I.izle(sahte(['BTC', 'SOL'], 'SOL'), null, SIMDI, b);
     var ac = b.log.filter(function (x) { return /^ac /.test(x); }); assert.strictEqual(ac.length, 1);
-    var g = JSON.parse(ac[0].slice(3)); assert(g.symbol === 'SOL_USDT' && g.price === 105 && g.vol === 1 && g.stopLossPrice > 0 && g.takeProfitPrice > 0 && /^profkirSOL/.test(g.externalOid), ac[0]);
+    var g = JSON.parse(ac[0].slice(3)); assert(g.symbol === 'SOL_USDT' && g.price === 105 && g.vol === 28 && g.stopLossPrice > 0 && g.takeProfitPrice > 0 && /^profkirSOL/.test(g.externalOid), ac[0]);
     var p = s1.acik.filter(function (x) { return x.canli; })[0]; assert(p && p.coin === 'SOL' && p.emirId === '42' && !p.dolum && b.mesaj.some(function (m) { return /Emir verildi/.test(m); }));
     // sonraki mum aralığa değiyor ama canlı işlemde kağıt dolum YOK; borsa "dolmadı" diyor (state 2)
     var b2 = borsaYap('acik', { emir: [{ symbol: 'SOL_USDT', price: 105, vol: 8, externalOid: p.oid }], emirDurum: { state: 2, dealVol: 0 } });
