@@ -20,6 +20,14 @@ t('funding: negatif funding + EMA20 altı + fitilli yeşil mum -> plan; pozitif 
   assert.strictEqual(A.funding(h, 40, 0.0002, 105), null);
   assert.strictEqual(A.funding(h, 40, -0.0005, 90), null, 'EMA20 üstünde olmamalı');
 });
+t('dip: RSI<=30 + 24 saatte %8 düşüş + yeşil dönüş -> plan; dönüş yoksa ya da düşüş küçükse yok', function () {
+  var h = yatay(40, 14400, 0), p = 100;
+  for (var i = 40; i < 46; i++) { p -= 1.8; h.push({ time: i * 14400, open: p + 1.5, high: p + 1.7, low: p - 0.3, close: p, vol: 1000 }); }
+  h.push({ time: 46 * 14400, open: p, high: p + 4, low: p - 0.2, close: p + 3, vol: 2000 });
+  var pl = A.dip(h, 46); assert(pl && pl.yon === 'long' && pl.stop < pl.giris[0] && pl.tp1 > pl.giris[1] && pl.rr === 2 && pl.tutma === 12, JSON.stringify(pl));
+  var z = h.slice(); z[46] = { time: 46 * 14400, open: p, high: p + 0.1, low: p - 0.5, close: p - 0.3, vol: 1 }; assert.strictEqual(A.dip(z, 46), null, 'kırmızı mum plan vermemeli');
+  assert.strictEqual(A.dip(yatay(47, 14400, 0), 46), null, 'düşüş yoksa plan yok');
+});
 t('guc: liderler BTC EMA50 üstünde ve getiri BTC üstü; geri çekilme + yeşil kapanış -> plan', function () {
   var btc = [], alt = [], zayif = [];
   for (var i = 0; i < 60; i++) { var p = 100 + i; btc.push({ time: i, open: p, high: p + 1, low: p - 1, close: p }); var a2 = 100 + i * 2; alt.push({ time: i, open: a2, high: a2 + 1, low: a2 - 1, close: a2 }); zayif.push({ time: i, open: 50, high: 51, low: 49, close: 50 }); }

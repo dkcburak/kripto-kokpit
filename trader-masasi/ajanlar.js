@@ -111,6 +111,22 @@ function guc(h4, k, ayar) {
   return plan('guc', [m.open, m.close], dip - a, 2, 3, 'Lider coin, 4S EMA20 geri çekilmesi (RSI ' + r.toFixed(0) + ') sonrası yeşil kapanış', { tutma: 12, tf: '4S' });
 }
 
+// T6 Dip: aşırı satımdan dönüş. Önceki 4S mumda RSI14 <= 30 ve 24 saatte >= %8 düşüş, ardından yeşil ve önceki mum zirvesini aşan kapanış.
+// Stop son 3 mumun dibi - 0,5 ATR14 (en fazla %10 uzak). Hedef 2R, tutma 12 mum. 9 Kas 2026 geriye dönük test (90 gün, 39 coin): 27 işlem, +9,6R; GÖZLEM (kağıt), kanıt yetersiz.
+function dip(h4, k, ayar) {
+  ayar = ayar || {};
+  var rsiEsik = ayar.rsi || 30, dusEsik = ayar.dus || 0.08;
+  if (k < 30) return null;
+  var m = h4[k], onc = h4[k - 1];
+  if (rsi(h4, k - 1, 14) > rsiEsik) return null;
+  if (!(onc.close / h4[k - 7].close - 1 <= -dusEsik)) return null;
+  if (!(m.close > m.open && m.close > onc.high)) return null;
+  var a = atr(h4, k, 14); if (!a) return null;
+  var dibi = Math.min(m.low, onc.low, h4[k - 2].low), stop = dibi - 0.5 * a;
+  if ((m.close - stop) / m.close > 0.1) return null;
+  return plan('dip', [m.close, m.close], stop, 2, 3, 'Aşırı satım dönüşü: RSI ' + rsi(h4, k - 1, 14).toFixed(0) + ', 24 saatte ' + ((onc.close / h4[k - 7].close - 1) * 100).toFixed(0) + '%, yeşil dönüş mumu', { tutma: 12, tf: '4S' });
+}
+
 // Açık kağıt işlemi yeni kapanmış mumlarla ilerlet. p: { giris (dolum), stop, tp1, tutma, say, takipAtr?, atr? }.
 // Dönüş: { r, neden } ya da null. Aynı mumda stop+hedef = stop. R ücret sonrası net (risk + u payda).
 function ilerlet(p, m) {
@@ -130,4 +146,4 @@ function ilerlet(p, m) {
   return null;
 }
 
-module.exports = { UCRET: UCRET, ema: ema, atr: atr, rsi: rsi, plan: plan, kirilim: kirilim, trend: trend, funding: funding, gucLiderler: gucLiderler, guc: guc, ilerlet: ilerlet };
+module.exports = { UCRET: UCRET, ema: ema, atr: atr, rsi: rsi, plan: plan, kirilim: kirilim, trend: trend, funding: funding, gucLiderler: gucLiderler, guc: guc, dip: dip, ilerlet: ilerlet };
