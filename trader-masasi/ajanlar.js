@@ -127,6 +127,63 @@ function dip(h4, k, ayar) {
   return plan('dip', [m.close, m.close], stop, 2, 3, 'Aşırı satım dönüşü: RSI ' + rsi(h4, k - 1, 14).toFixed(0) + ', 24 saatte ' + ((onc.close / h4[k - 7].close - 1) * 100).toFixed(0) + '%, yeşil dönüş mumu', { tutma: 12, tf: '4S' });
 }
 
+// ── Gün içi ajanlar (12 Kas 2026, 1S mum, yalnız long, GÖZLEM/kağıt). Gün = UTC günü.
+function gunBasi(h1, k) { var g = Math.floor(h1[k].time / 86400), i = k; while (i > 0 && Math.floor(h1[i - 1].time / 86400) === g) i--; return i; }
+function hacimOrt(m, k, n) { var s = 0; for (var i = k - n; i < k; i++) s += m[i].vol; return s / n; }
+// T7 Açılış: günün ilk 4 saatinin (00-04 UTC) zirvesi 1S kapanışla ilk kez kırılır, hacim ≥ 2×, fiyat 1S EMA50 üstünde; saat 04-16 UTC arası.
+// Stop aralık zirvesi - 1 ATR14. Hedef 2R, tutma 10 saat.
+function acilis(h1, k, ayar) {
+  ayar = ayar || {};
+  var volK = ayar.volK || 2;
+  if (k < 60) return null;
+  var b = gunBasi(h1, k), n = k - b;
+  if (n < 4 || n > 15 || h1[b].time % 86400 !== 0) return null;
+  var yuk = -Infinity, i;
+  for (i = b; i < b + 4; i++) yuk = Math.max(yuk, h1[i].high);
+  for (i = b + 4; i < k; i++) if (h1[i].close > yuk) return null; // ilk kırılım değil
+  var m = h1[k], hv = hacimOrt(h1, k, 20);
+  if (!(m.close > yuk) || !(hv > 0) || m.vol < volK * hv) return null;
+  if (!(m.close > ema(kapanis(h1, k, 60), 50))) return null;
+  var a = atr(h1, k, 14); if (!a) return null;
+  return plan('acilis', [m.close, m.close], yuk - a, 2, 3, 'Günün ilk 4 saat zirvesi (' + y(yuk) + ') 1S kapanışla kırıldı, hacim ' + (m.vol / hv).toFixed(1) + 'x', { tutma: 10, tf: '1S' });
+}
+// T8 VWAP: gün içi VWAP'a geri çekilme. 1S EMA20 > EMA50, önceki mum VWAP'a dokunur (dip ≤ VWAP), bu mum yeşil, hacim ≥ 1,5×, VWAP ve önceki zirve üstünde kapanır.
+// Stop son 2 mumun dibi - 0,5 ATR14. Hedef 2R, tutma 8 saat.
+function vwap(h1, k, ayar) {
+  if (k < 60) return null;
+  var b = gunBasi(h1, k);
+  if (k - b < 4) return null;
+  var pv = 0, v = 0, i;
+  for (i = b; i < k; i++) { pv += (h1[i].high + h1[i].low + h1[i].close) / 3 * h1[i].vol; v += h1[i].vol; }
+  if (!(v > 0)) return null;
+  var w = pv / v, m = h1[k], onc = h1[k - 1], kap = kapanis(h1, k, 60);
+  if (!(ema(kap, 20) > ema(kap, 50))) return null;
+  if (!(onc.low <= w && onc.close >= w * 0.99)) return null;
+  if (!(m.close > m.open && m.close > w && m.close > onc.high)) return null;
+  var hv = hacimOrt(h1, k, 20); if (!(hv > 0) || m.vol < 1.5 * hv) return null;
+  var a = atr(h1, k, 14); if (!a) return null;
+  var stop = Math.min(m.low, onc.low) - 0.5 * a;
+  if ((m.close - stop) / m.close > 0.06) return null;
+  return plan('vwap', [m.close, m.close], stop, 2, 3, 'Yükselen trendde gün içi VWAP (' + y(w) + ') geri çekilmesi sonrası yeşil kapanış', { tutma: 8, tf: '1S' });
+}
+// T9 Sıkışma: 1S Bollinger (20, 2) bant genişliği son 100 mumun en dar %20'sinde, sonra üst bandın üstünde kapanış, hacim ≥ 2×.
+// Stop bant ortası (SMA20) - 0,25 ATR14 (en az 0,5 ATR uzak). Hedef 2R, tutma 10 saat.
+function bant(m, k) { var s = 0, q = 0, i; for (i = k - 19; i <= k; i++) s += m[i].close; s /= 20; for (i = k - 19; i <= k; i++) q += (m[i].close - s) * (m[i].close - s); var sd = Math.sqrt(q / 20); return { ort: s, ust: s + 2 * sd, gen: s > 0 ? 4 * sd / s : 0 }; }
+function sikisma(h1, k, ayar) {
+  ayar = ayar || {};
+  var volK = ayar.volK || 2, yuzde = ayar.yuzde || 0.2;
+  if (k < 121) return null;
+  var o = bant(h1, k - 1), dar = 0;
+  for (var i = k - 100; i < k - 1; i++) if (bant(h1, i).gen < o.gen) dar++;
+  if (dar / 99 > yuzde) return null;
+  var m = h1[k], hv = hacimOrt(h1, k, 20);
+  if (!(m.close > o.ust && m.close > m.open) || !(hv > 0) || m.vol < volK * hv) return null;
+  var a = atr(h1, k, 14); if (!a) return null;
+  var stop = o.ort - 0.25 * a;
+  if (m.close - stop < 0.5 * a) return null;
+  return plan('sikisma', [m.close, m.close], stop, 2, 3, '1S Bollinger sıkışması (en dar %' + Math.round(dar / 99 * 100) + ') hacimli yukarı kırıldı, hacim ' + (m.vol / hv).toFixed(1) + 'x', { tutma: 10, tf: '1S' });
+}
+
 // Açık kağıt işlemi yeni kapanmış mumlarla ilerlet. p: { giris (dolum), stop, tp1, tutma, say, takipAtr?, atr? }.
 // Dönüş: { r, neden } ya da null. Aynı mumda stop+hedef = stop. R ücret sonrası net (risk + u payda).
 function ilerlet(p, m) {
@@ -146,4 +203,4 @@ function ilerlet(p, m) {
   return null;
 }
 
-module.exports = { UCRET: UCRET, ema: ema, atr: atr, rsi: rsi, plan: plan, kirilim: kirilim, trend: trend, funding: funding, gucLiderler: gucLiderler, guc: guc, dip: dip, ilerlet: ilerlet };
+module.exports = { UCRET: UCRET, ema: ema, atr: atr, rsi: rsi, plan: plan, kirilim: kirilim, trend: trend, funding: funding, gucLiderler: gucLiderler, guc: guc, dip: dip, acilis: acilis, vwap: vwap, sikisma: sikisma, ilerlet: ilerlet };

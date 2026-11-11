@@ -28,6 +28,30 @@ t('dip: RSI<=30 + 24 saatte %8 düşüş + yeşil dönüş -> plan; dönüş yok
   var z = h.slice(); z[46] = { time: 46 * 14400, open: p, high: p + 0.1, low: p - 0.5, close: p - 0.3, vol: 1 }; assert.strictEqual(A.dip(z, 46), null, 'kırmızı mum plan vermemeli');
   assert.strictEqual(A.dip(yatay(47, 14400, 0), 46), null, 'düşüş yoksa plan yok');
 });
+t('gün içi: acilis, vwap, sikisma plan verir; koşul yoksa vermez', function () {
+  // 7 gün yavaş yükselen 1S seri (gün başı UTC 00:00), sonra hedef günün mumları
+  function seri(gun) { var h = [], p = 100; for (var i = 0; i < gun * 24; i++) { p += 0.02; h.push({ time: i * 3600, open: p - 0.02, high: p + 0.1, low: p - 0.12, close: p, vol: 1000 }); } return h; }
+  var h = seri(7), k0 = h.length, p = h[k0 - 1].close, i;
+  for (i = 0; i < 6; i++) h.push({ time: (k0 + i) * 3600, open: p, high: p + 0.3, low: p - 0.3, close: p, vol: 1000 });
+  h.push({ time: (k0 + 6) * 3600, open: p, high: p + 1.6, low: p - 0.1, close: p + 1.5, vol: 5000 });
+  var a = A.acilis(h, k0 + 6); assert(a && a.trader === 'acilis' && a.tf === '1S' && a.tutma === 10 && a.stop < a.giris[0] && a.tp1 > a.giris[1], JSON.stringify(a));
+  var z = h.slice(); z[k0 + 6] = { time: (k0 + 6) * 3600, open: p, high: p + 1.6, low: p - 0.1, close: p + 1.5, vol: 1000 }; assert.strictEqual(A.acilis(z, k0 + 6), null, 'hacimsiz kırılım plan vermemeli');
+  // VWAP: gün içinde yükseliş, VWAP'a dokunan mum, sonra hacimli yeşil kapanış
+  var v = seri(7); k0 = v.length; p = v[k0 - 1].close;
+  for (i = 0; i < 5; i++) { p += 0.4; v.push({ time: (k0 + i) * 3600, open: p - 0.4, high: p + 0.1, low: p - 0.5, close: p, vol: 1000 }); }
+  var w = 0, vv = 0; for (i = k0; i < k0 + 5; i++) { w += (v[i].high + v[i].low + v[i].close) / 3 * v[i].vol; vv += v[i].vol; } w /= vv;
+  v.push({ time: (k0 + 5) * 3600, open: p, high: p + 0.1, low: w - 0.2, close: w + 0.1, vol: 1000 });
+  v.push({ time: (k0 + 6) * 3600, open: w + 0.1, high: p + 0.6, low: w, close: p + 0.5, vol: 3000 });
+  var pv = A.vwap(v, k0 + 6); assert(pv && pv.trader === 'vwap' && pv.tutma === 8 && pv.stop < pv.giris[0], JSON.stringify(pv));
+  var z2 = v.slice(); z2[k0 + 6] = { time: (k0 + 6) * 3600, open: w + 0.1, high: w + 0.2, low: w - 0.3, close: w - 0.2, vol: 3000 }; assert.strictEqual(A.vwap(z2, k0 + 6), null, 'kırmızı mum plan vermemeli');
+  // Sıkışma: önce oynak, sonra çok dar 30 mum, ardından hacimli üst bant kırılımı
+  var s = []; p = 100;
+  for (i = 0; i < 100; i++) { p = 100 + (i % 2 ? 2 : -2); s.push({ time: i * 3600, open: 100, high: 102.5, low: 97.5, close: p, vol: 1000 }); }
+  for (i = 100; i < 130; i++) { p = 100 + (i % 2 ? 0.05 : -0.05); s.push({ time: i * 3600, open: 100, high: 100.1, low: 99.9, close: p, vol: 1000 }); }
+  s.push({ time: 130 * 3600, open: 100, high: 101.1, low: 99.95, close: 101, vol: 4000 });
+  var ps = A.sikisma(s, 130); assert(ps && ps.trader === 'sikisma' && ps.tutma === 10 && ps.stop < ps.giris[0], JSON.stringify(ps));
+  assert.strictEqual(A.sikisma(s, 60), null, 'veri azken plan yok');
+});
 t('guc: liderler BTC EMA50 üstünde ve getiri BTC üstü; geri çekilme + yeşil kapanış -> plan', function () {
   var btc = [], alt = [], zayif = [];
   for (var i = 0; i < 60; i++) { var p = 100 + i; btc.push({ time: i, open: p, high: p + 1, low: p - 1, close: p }); var a2 = 100 + i * 2; alt.push({ time: i, open: a2, high: a2 + 1, low: a2 - 1, close: a2 }); zayif.push({ time: i, open: 50, high: 51, low: 49, close: 50 }); }

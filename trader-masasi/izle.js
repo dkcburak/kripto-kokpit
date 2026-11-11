@@ -6,7 +6,7 @@ var A = require('./ajanlar.js'), P = require('./profesor.js'), E = require('./em
 var S1 = 3600, S4 = 14400, SG = 86400, MAX_KAPALI = 300, MAX_KARAR = 60, GOZLEM_GUN = 28;
 // Gerçek emir verebilen traderlar (Burak 6 Kas 2026: 48 saat sonra gerçek para). Geriye dönük testte iki dönemde de artı olan ikisi; dKc/Trend/Funding kağıtta kalır.
 var CANLI = { kirilim: true, guc: true };
-var TRADER = { dkc: { tf: '4S', adim: S4 }, kirilim: { tf: '4S', adim: S4 }, trend: { tf: '1G', adim: SG }, funding: { tf: '1S', adim: S1 }, guc: { tf: '4S', adim: S4 }, dip: { tf: '4S', adim: S4 } };
+var TRADER = { dkc: { tf: '4S', adim: S4 }, kirilim: { tf: '4S', adim: S4 }, trend: { tf: '1G', adim: SG }, funding: { tf: '1S', adim: S1 }, guc: { tf: '4S', adim: S4 }, dip: { tf: '4S', adim: S4 }, acilis: { tf: '1S', adim: S1 }, vwap: { tf: '1S', adim: S1 }, sikisma: { tf: '1S', adim: S1 } };
 var DKC_URL = 'https://raw.githubusercontent.com/dkcburak/kripto-kokpit/tarayici-veri/tarayici.json';
 
 function bos() { return { surum: 1, mod: 'kagit', baslangic: Date.now(), acik: [], kapali: [], kararlar: [], sonMum: {}, gorulen: {}, sonStop: {} }; }
@@ -105,14 +105,14 @@ async function izle(getJson, onceki, simdi, borsa, getText) {
     try {
       var h4 = kapanmis((await getJson('https://contract.mexc.com/api/v1/contract/kline/' + coin + '_USDT?interval=Hour4&start=' + (sn - S4 * 80) + '&end=' + sn)).data, S4, sn);
       var d1 = kapanmis((await getJson('https://contract.mexc.com/api/v1/contract/kline/' + coin + '_USDT?interval=Day1&start=' + (sn - SG * 270) + '&end=' + sn)).data, SG, sn);
-      var h1 = kapanmis((await getJson('https://contract.mexc.com/api/v1/contract/kline/' + coin + '_USDT?interval=Min60&start=' + (sn - S1 * 48) + '&end=' + sn)).data, S1, sn);
+      var h1 = kapanmis((await getJson('https://contract.mexc.com/api/v1/contract/kline/' + coin + '_USDT?interval=Min60&start=' + (sn - S1 * 150) + '&end=' + sn)).data, S1, sn);
       if (!h4 || h4.length < 30 || !d1 || d1.length < 60 || !h1 || h1.length < 30) throw new Error('az mum');
       var fo = null;
       try { var fj = await getJson('https://contract.mexc.com/api/v1/contract/funding_rate/history?symbol=' + coin + '_USDT&page_num=1&page_size=3'); var fl = fj && fj.data && fj.data.resultList; if (Array.isArray(fl) && fl.length === 3) fo = (Number(fl[0].fundingRate) + Number(fl[1].fundingRate) + Number(fl[2].fundingRate)) / 3; } catch (e) { fo = fund[coin]; }
       V[coin] = { h4: h4, d1: d1, h1: h1, fo: fo }; gunluk[coin] = d1;
       if (!(fiyat[coin] > 0)) fiyat[coin] = h4[h4.length - 1].close;
       ilerletAcik(durum, coin, 'kirilim', h4, kapaliEkle); ilerletAcik(durum, coin, 'guc', h4, kapaliEkle); ilerletAcik(durum, coin, 'dip', h4, kapaliEkle); ilerletAcik(durum, coin, 'dkc', h4, kapaliEkle);
-      ilerletAcik(durum, coin, 'trend', d1, kapaliEkle); ilerletAcik(durum, coin, 'funding', h1, kapaliEkle);
+      ilerletAcik(durum, coin, 'trend', d1, kapaliEkle); ilerletAcik(durum, coin, 'funding', h1, kapaliEkle); ilerletAcik(durum, coin, 'acilis', h1, kapaliEkle); ilerletAcik(durum, coin, 'vwap', h1, kapaliEkle); ilerletAcik(durum, coin, 'sikisma', h1, kapaliEkle);
     } catch (e) { hatalar.push(coin + ': ' + String(e.message || e).slice(0, 50)); }
   }
   if (liste.length && hatalar.length > liste.length / 2) throw new Error('MEXC mumları okunamadı: ' + hatalar.length + '/' + liste.length);
@@ -144,6 +144,9 @@ async function izle(getJson, onceki, simdi, borsa, getText) {
     yeni('funding', v.h1, S1, function (k) { var hi = v.h4.length; return A.funding(v.h1, k, v.fo, A.ema(v.h4.slice(Math.max(0, hi - 60), hi).map(function (x) { return x.close; }), 20)); });
     if (liderler.indexOf(coin) >= 0) yeni('guc', v.h4, S4, function (k) { return A.guc(v.h4, k); });
     yeni('dip', v.h4, S4, function (k) { return A.dip(v.h4, k); });
+    yeni('acilis', v.h1, S1, function (k) { return A.acilis(v.h1, k); });
+    yeni('vwap', v.h1, S1, function (k) { return A.vwap(v.h1, k); });
+    yeni('sikisma', v.h1, S1, function (k) { return A.sikisma(v.h1, k); });
     durum.sonMum[coin] = sm;
   });
   // T1 dKc: mevcut tarayıcı planları (tarayici-veri dalı), coin+analiz zamanı başına bir kez
@@ -158,7 +161,10 @@ async function izle(getJson, onceki, simdi, borsa, getText) {
   // Gözlem: Trend/Funding/Güç ilk 28 gün kağıt karne (havuza sayılmaz)
   var gozlem = {}; ['trend', 'funding'].forEach(function (a) { gozlem[a] = simdi - (durum.baslangic || simdi) < GOZLEM_GUN * 86400000; }); // Güç: geriye dönük test iki dönemde artı, 6 Kas kararıyla canlı aday
   // Geriye dönük test (5 Kas 2026, 300 gün): Funding TRAIN eksi -> elendi (süresiz gözlem, havuza girmez); Trend 5 işlem -> yetersiz veri, gözlem sürer
-  var ELENDI = { funding: 'geriye dönük testte avantaj yok (TRAIN -5R)' }; gozlem.dip = true; // Dip (9 Kas 2026): 90 gün testte +9,6R/27 işlem, kanıt yetersiz, yalnız kağıt Object.keys(ELENDI).forEach(function (a) { gozlem[a] = true; });
+  var ELENDI = { funding: 'geriye dönük testte avantaj yok (TRAIN -5R)' };
+  Object.keys(ELENDI).forEach(function (a) { gozlem[a] = true; });
+  // Yalnız kağıt (süresiz gözlem, havuza ve borsaya girmez): Dip (9 Kas: 90 gün +9,6R/27 işlem, kanıt yetersiz); gün içi Açılış/VWAP/Sıkışma (12 Kas: 225 gün 1S testte üçü de ücret sonrası eksi)
+  ['dip', 'acilis', 'vwap', 'sikisma'].forEach(function (a) { gozlem[a] = true; });
   Object.keys(durum.gorulen).forEach(function (id) { if (simdi - durum.gorulen[id] > 3 * 86400000) delete durum.gorulen[id]; });
   // Haberci (7. ajan): takvim her çalışmada; haber kaynakları getText varsa (ağ). Hata olursa önceki durum korunur.
   try { durum.haber = await Hb.haberci(getText || null, liste, durum.haber, simdi); (durum.haber.hatalar || []).forEach(function (h) { hatalar.push('haberci ' + h); }); }
