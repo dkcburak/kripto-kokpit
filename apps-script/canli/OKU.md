@@ -1,0 +1,1 @@
+Canlı Apps Script anlık görüntüsü (2 Ara 2026 20:51Z, Drive dışa aktarımı). hibrit.js kaynağı depoda yok; tek kaynak budur. emir.js TABAN = api.mexc.com olmalı (contract.mexc.com emirlerde 403 verir).
