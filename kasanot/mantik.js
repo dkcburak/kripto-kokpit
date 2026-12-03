@@ -268,6 +268,43 @@
     return o;
   }
 
+  // WhatsApp / paylaşım metni: cari bakiyesi ve son hareketler. b>0 borcumuz, b<0 alacağımız.
+  function ekstreMetin(unvan, isletme, bakiyeTutar, hareketler, tarihTr) {
+    var TUR = { alis: 'Alış', satis: 'Satış', odeme: 'Ödeme', tahsilat: 'Tahsilat' }, b = Math.round(bakiyeTutar * 100) / 100;
+    var sat = ['Merhaba ' + unvan + ',', (isletme ? isletme + ' hesap özeti' : 'Hesap özeti') + ':'];
+    hareketler.slice(0, 8).forEach(function (x) { sat.push('• ' + tarihTr(x.tarih) + ' ' + TUR[x.tur] + (x.belgeNo ? ' (' + x.belgeNo + ')' : '') + ': ' + para(x.tutar)); });
+    sat.push(Math.abs(b) < 0.005 ? 'Güncel bakiye: kapalı (borç/alacak yok).' : b > 0 ? 'Güncel bakiye: size ' + para(b) + ' borcumuz görünüyor.' : 'Güncel bakiye: ' + para(Math.abs(b)) + ' ödemeniz görünüyor.');
+    sat.push('Kayıtlarınızla farklıysa lütfen bildirin. Teşekkürler.');
+    return sat.join('\n');
+  }
+  // Telefonu wa.me biçimine çevirir (0532... -> 90532...). Geçersizse boş döner.
+  function telWa(t) {
+    var d = String(t || '').replace(/\D/g, '');
+    if (/^0\d{10}$/.test(d)) d = '9' + d; else if (/^5\d{9}$/.test(d)) d = '90' + d;
+    return /^90\d{10}$/.test(d) ? d : '';
+  }
+
+  // Vadesi olan açık borç/alacaklar. Ödeme (tahsilat) aynı carinin en eski faturalarından başlayarak düşülür.
+  // dagit: alış faturaları 'odeme' ile, satış faturaları 'tahsilat' ile kapanır. Dönüş: [{hareketId, cariId, tur, vade, kalan, gun}]
+  // gun = vadeye kalan gün (bugun YYYY-MM-DD); negatif = gecikmiş.
+  function acikVadeler(hareketler, bugun) {
+    var EL = { alis: 'odeme', satis: 'tahsilat' }, sonuc = [], gun0 = Date.parse(bugun + 'T00:00:00Z');
+    Object.keys(EL).forEach(function (tur) {
+      var cariler = {};
+      hareketler.forEach(function (h) { if (h.tur === tur || h.tur === EL[tur]) (cariler[h.cariId] = cariler[h.cariId] || []).push(h); });
+      Object.keys(cariler).forEach(function (cid) {
+        var l = cariler[cid], pay = 0;
+        l.forEach(function (h) { if (h.tur === EL[tur]) pay += Math.abs(Number(h.tutar) || 0); });
+        l.filter(function (h) { return h.tur === tur; }).sort(function (a, b) { return a.tarih < b.tarih ? -1 : a.tarih > b.tarih ? 1 : a.id - b.id; }).forEach(function (h) {
+          var t = Math.abs(Number(h.tutar) || 0), dus = Math.min(pay, t), kalan = Math.round((t - dus) * 100) / 100;
+          pay -= dus;
+          if (kalan > 0 && /^\d{4}-\d{2}-\d{2}$/.test(h.vade || '')) sonuc.push({ hareketId: h.id, cariId: h.cariId, tur: tur, vade: h.vade, kalan: kalan, gun: Math.round((Date.parse(h.vade + 'T00:00:00Z') - gun0) / 864e5) });
+        });
+      });
+    });
+    return sonuc.sort(function (a, b) { return a.vade < b.vade ? -1 : a.vade > b.vade ? 1 : 0; });
+  }
+
   // CSV (Excel TR): noktalı virgül ayraç, ondalık virgül, UTF-8 BOM
   function csv(satirlar) {
     return '﻿' + satirlar.map(function (r) {
@@ -282,6 +319,6 @@
 
   var api = { csv: csv, norm: norm, benzerlik: benzerlik, cariBul: cariBul, bakiyeEtkisi: bakiyeEtkisi, bakiye: bakiye,
     urunAnahtar: urunAnahtar, fiyatDegisim: fiyatDegisim, mukerrer: mukerrer, tutarlilik: tutarlilik, para: para,
-    ublOku: ublOku, geminiBelge: geminiBelge, saatFarki: saatFarki, personelAyOzeti: personelAyOzeti, urunOzet: urunOzet, ayOzet: ayOzet };
+    ublOku: ublOku, geminiBelge: geminiBelge, saatFarki: saatFarki, personelAyOzeti: personelAyOzeti, urunOzet: urunOzet, ayOzet: ayOzet, acikVadeler: acikVadeler, ekstreMetin: ekstreMetin, telWa: telWa };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KN = api;
 })(typeof self !== 'undefined' ? self : this);

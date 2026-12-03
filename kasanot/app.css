@@ -118,7 +118,7 @@ a{color:var(--ana)}
 .sayi.k{color:var(--kotu)}.sayi.i{color:var(--iyi)}
 .cipler{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
 .cipler::-webkit-scrollbar{display:none}
-.cip{min-height:38px;padding:6px 14px;border-radius:999px;font-size:13.5px;white-space:nowrap;flex:none}
+.cip{min-height:44px;padding:6px 14px;border-radius:999px;font-size:13.5px;white-space:nowrap;flex:none}
 .cip.aktif{background:var(--ana-a);color:var(--ana);border-color:var(--ana)}
 .grafik{width:100%;height:auto;display:block;margin-top:6px}
 .grafik .cizgi{fill:none;stroke:var(--ana);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}

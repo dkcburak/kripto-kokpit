@@ -91,4 +91,17 @@ t('Ay özeti: türlere göre toplam, başka ay dışarıda', () => {
   const o = KN.ayOzet([{ tarih: '2026-10-03', tur: 'alis', tutar: 100 }, { tarih: '2026-10-09', tur: 'odeme', tutar: 40.5 }, { tarih: '2026-09-30', tur: 'alis', tutar: 999 }, { tarih: '2026-10-11', tur: 'satis', tutar: 20 }], '2026-10');
   assert.deepEqual(o, { alis: 100, satis: 20, odeme: 40.5, tahsilat: 0, adet: 3 });
 });
+t('Açık vadeler: ödeme en eski faturadan düşer, vadesiz fatura da payı yer, gün farkı', () => {
+  const h = [{ id: 1, cariId: 1, tur: 'alis', tarih: '2026-11-01', tutar: 100, vade: '2026-11-20' }, { id: 2, cariId: 1, tur: 'alis', tarih: '2026-11-10', tutar: 200, vade: '2026-12-10' },
+    { id: 3, cariId: 1, tur: 'odeme', tarih: '2026-11-15', tutar: 150 }, { id: 4, cariId: 2, tur: 'satis', tarih: '2026-11-12', tutar: 80, vade: '2026-12-03' }, { id: 5, cariId: 3, tur: 'alis', tarih: '2026-11-12', tutar: 50 }];
+  const v = KN.acikVadeler(h, '2026-12-03');
+  assert.deepEqual(v.map(x => [x.hareketId, x.kalan, x.gun, x.tur]), [[4, 80, 0, 'satis'], [2, 150, 7, 'alis']]);
+  assert.deepEqual(KN.acikVadeler([{ id: 1, cariId: 1, tur: 'alis', tarih: '2026-11-01', tutar: 100, vade: '2026-11-20' }], '2026-12-03')[0].gun, -13);
+});
+t('WhatsApp: telefon biçimi ve ekstre metni', () => {
+  assert.equal(KN.telWa('0532 123 45 67'), '905321234567'); assert.equal(KN.telWa('532 123 45 67'), '905321234567'); assert.equal(KN.telWa('12345'), '');
+  const m = KN.ekstreMetin('Yıldız Gıda', 'Benim Restoran', 1000, [{ tarih: '2026-11-01', tur: 'alis', tutar: 1000, belgeNo: 'A1' }], x => x);
+  assert.ok(m.includes('Benim Restoran hesap özeti') && m.includes('size') && m.includes('A1'));
+  assert.ok(KN.ekstreMetin('X', '', -50, [], x => x).includes('ödemeniz'));
+});
 console.log(ok + ' test geçti');
