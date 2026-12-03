@@ -93,11 +93,13 @@ var KUR_YENI = KUR_ESKI + [
 "var gY = hb.grids[g0.coin], symG = g0.coin + '_USDT';",
 "gY.slots.forEach(function (sl, si) { sl.no = si + 1; });",
 "var canliGridSay = Object.keys(hb.grids).filter(function (k) { return hb.grids[k].canli; }).length;",
+"hb.gridNot = { t: simdi, coin: g0.coin, mod: hb.mod, canli: !!canli, hesap: !!bHesap, canliGrid: canliGridSay, semDolu: !!bSemDolu[symG], poz: bPoz.length, emir: bEmir.length, bekleme: sn < (hb.cooldown[g0.coin] || 0), hataOnce: hatalar.length };",
 "if (AYAR.gridCanli !== 'kapali' && hb.mod === 'acik' && canli && bHesap && canliGridSay < AYAR.gridCanliCoin && sn >= (hb.cooldown[g0.coin] || 0) && !bSemDolu[symG] && bPoz.length + bEmir.length + AYAR.gridCanliKademe <= AYAR.maxToplamPoz) {",
 "var konan = 0;",
 "gY.slots.slice(0, AYAR.gridCanliKademe).forEach(function (sl) { if (gridEmirKoy(g0.coin, gY, sl)) konan++; });",
 "if (konan > 0) { gY.canli = true; gY.slots = gY.slots.filter(function (sl) { return sl.canli; }); }",
-"}"].join('\n');
+"}",
+"hb.gridNot.hata = hatalar.slice(hb.gridNot.hataOnce).join(' | ').slice(0, 200);"].join('\n');
 
 function yama(metin) {
   var adimlar = [[AYAR_ESKI, AYAR_YENI], [FN_CAPA, FN + FN_CAPA], [ILERLE_ESKI, ILERLE_YENI], [KUR_ESKI, KUR_YENI]];
