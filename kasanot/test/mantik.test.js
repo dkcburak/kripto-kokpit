@@ -104,4 +104,10 @@ t('WhatsApp: telefon biçimi ve ekstre metni', () => {
   assert.ok(m.includes('Benim Restoran hesap özeti') && m.includes('size') && m.includes('A1'));
   assert.ok(KN.ekstreMetin('X', '', -50, [], x => x).includes('ödemeniz'));
 });
+t('Fatura taslağı: KDV oranına göre döküm ve toplam', () => {
+  const h = KN.faturaHesap([{ ad: 'İşçilik', miktar: 2, fiyat: 500, kdv: 20 }, { ad: 'Yemek', miktar: 1, fiyat: 100, kdv: 10 }]);
+  assert.equal(h.araToplam, 1100); assert.equal(h.kdv, 210); assert.equal(h.toplam, 1310); assert.deepEqual(h.oranlar, { 20: 200, 10: 10 });
+  const m = KN.faturaMetin({ unvan: 'Ali Ltd.', vkn: '1234567890' }, h, x => x, '2026-12-03');
+  assert.ok(m.includes('Ali Ltd.') && m.includes('Genel toplam') && m.includes('KDV %20'));
+});
 console.log(ok + ' test geçti');
