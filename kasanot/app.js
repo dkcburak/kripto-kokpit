@@ -370,7 +370,9 @@
           });
           return kayitlar.reduce(function (p, k) { return p.then(function () { return DB.koy('fiyatlar', k); }); }, Promise.resolve());
         }).then(function () { return DB.sil('bekleyen', bk.id); }).then(function () {
-          bildir('Kaydedildi'); git('#/cari/' + cid);
+          bildir('Kaydedildi');
+          var siradaki = S.bekleyen.filter(function (x) { return x.id !== bk.id && x.durum === 'hazir'; })[0];
+          if (siradaki) { bildir('Kaydedildi. Sıradaki belge: ' + (S.bekleyen.length - 1) + ' bekliyor', 4000); git('#/bekleyen/' + siradaki.id); } else git('#/cari/' + cid);
         });
       }).catch(function (e) { bildir('Kaydedilemedi: ' + (e && e.message || e)); });
     }
@@ -444,6 +446,23 @@
           DB.koy('hareketler', { cariId: c.id, tarih: ta.value || bugun(), tur: tur.value, tutar: t, belgeNo: no.value.trim(), dosyaId: 0, aciklama: no.value.trim(), kalemSayisi: 0 }).then(function () { kapat(); bildir('Kaydedildi'); yonlendir(); });
         } }, 'Kaydet'), h('button', { onclick: kapat }, 'Vazgeç'))]);
     }
+    function whatsapp() {
+      var metin = KN.ekstreMetin(c.unvan, ayar().unvan || '', b, hr, tarihTr), no = KN.telWa(c.tel);
+      var l = h('a', { href: 'https://wa.me/' + no + '?text=' + encodeURIComponent(metin), target: '_blank', rel: 'noopener' });
+      document.body.appendChild(l); l.click(); l.remove();
+      if (!no) bildir('Telefon kayıtlı değil: WhatsApp\'ta kişiyi siz seçersiniz. Cariyi düzenleyip telefon ekleyebilirsiniz.', 5000);
+    }
+    function duzenle(x) {
+      var ta = h('input', { type: 'date', value: x.tarih }), tu = h('input', { inputmode: 'decimal', value: String(x.tutar).replace('.', ',') }), no = h('input', { value: x.belgeNo || '' }), ac = h('input', { value: x.aciklama || '' }),
+        vd = h('input', { type: 'date', value: x.vade || '' });
+      pencere([h('h2', null, TUR_AD[x.tur] + ' düzenle'), h('label', null, 'Tarih'), ta, h('label', null, 'Tutar'), tu, h('label', null, 'Belge no'), no, h('label', null, 'Açıklama'), ac,
+        (x.tur === 'alis' || x.tur === 'satis') ? h('div', null, h('label', null, 'Vade tarihi'), vd) : null,
+        h('div', { class: 'yan' }, h('button', { class: 'birinci', onclick: function () {
+          var t = Math.abs(sayi(tu.value)); if (!(t > 0) || !ta.value) return bildir('Tarih ve tutar girin.');
+          x.tarih = ta.value; x.tutar = t; x.belgeNo = no.value.trim(); x.aciklama = ac.value.trim(); x.vade = vd.value || '';
+          DB.koy('hareketler', x).then(function () { kapat(); bildir('Güncellendi'); yonlendir(); });
+        } }, 'Kaydet'), h('button', { onclick: kapat }, 'Vazgeç'))]);
+    }
     function goster(x) {
       var ic = [h('h2', null, TUR_AD[x.tur] + ' · ' + para(x.tutar)), h('p', { class: 'soluk' }, tarihTr(x.tarih) + (x.belgeNo ? ' · ' + x.belgeNo : '') + (x.aciklama ? ' · ' + x.aciklama : '') + (x.vade ? ' · vade ' + tarihTr(x.vade) : ''))];
       var ek = h('div');
@@ -453,7 +472,7 @@
         var url = URL.createObjectURL(d.blob);
         ek.appendChild(/^image\//.test(d.tip) ? h('img', { src: url, alt: 'Belge' }) : h('a', { class: 'dugme', href: url, target: '_blank', rel: 'noopener' }, ik('file'), 'Belgeyi aç'));
       });
-      ic.push(h('div', { class: 'yan' }, h('button', { class: 'tehlike', onclick: function () {
+      ic.push(h('div', { class: 'yan' }, h('button', { class: 'birinci', onclick: function () { duzenle(x); } }, 'Düzenle'), h('button', { class: 'tehlike', onclick: function () {
         onay('Bu hareket silinsin mi? Bakiye ve fiyat kayıtları da güncellenir.', function () {
           var fs = S.fiyatlar.filter(function (f) { return f.hareketId === x.id; });
           Promise.all(fs.map(function (f) { return DB.sil('fiyatlar', f.id); }).concat(S.hareketler.filter(function (e) { return e.pesinDe === x.id; }).map(function (e) { return DB.sil('hareketler', e.id); }))).then(function () { return DB.sil('hareketler', x.id); }).then(function () { bildir('Silindi'); yonlendir(); });
@@ -464,7 +483,7 @@
     return h('div', null,
       h('div', { class: 'kart' }, h('div', { class: 'satir', style: 'padding:0 0 10px;border:0' }, avatar(c.unvan, true), h('div', { class: 'orta' }, h('b', { style: 'white-space:normal' }, c.unvan), h('span', { class: 'soluk', style: 'white-space:normal' }, [c.vkn, c.tel, c.not].filter(Boolean).join(' · ') || 'Ek bilgi yok'))),
         h('div', { class: 'sayi' }, bakiyeEtiket(b)),
-        h('div', { class: 'yan' }, h('button', { class: 'birinci', onclick: manuel }, 'Ödeme / tahsilat gir'), h('button', { onclick: function () { cariForm(c); } }, 'Düzenle'),
+        h('div', { class: 'yan' }, h('button', { class: 'birinci', onclick: manuel }, 'Ödeme / tahsilat gir'), hr.length ? h('button', { onclick: whatsapp }, ik('up'), 'WhatsApp\'tan gönder') : null, h('button', { onclick: function () { cariForm(c); } }, 'Düzenle'),
           hr.length ? h('button', { onclick: function () { indir('ekstre-' + KN.norm(c.unvan).replace(/ /g, '-').slice(0, 30) + '.csv', ekstreCsv(hr.slice().reverse())); } }, 'Ekstre (Excel)') : null,
           !hr.length ? h('button', { class: 'tehlike', onclick: function () { onay('Cari silinsin mi?', function () { DB.sil('cariler', c.id).then(function () { git('#/cariler'); }); }, true); } }, 'Sil') : null)),
       h('h2', null, 'Hareketler'),

@@ -268,6 +268,22 @@
     return o;
   }
 
+  // WhatsApp / paylaşım metni: cari bakiyesi ve son hareketler. b>0 borcumuz, b<0 alacağımız.
+  function ekstreMetin(unvan, isletme, bakiyeTutar, hareketler, tarihTr) {
+    var TUR = { alis: 'Alış', satis: 'Satış', odeme: 'Ödeme', tahsilat: 'Tahsilat' }, b = Math.round(bakiyeTutar * 100) / 100;
+    var sat = ['Merhaba ' + unvan + ',', (isletme ? isletme + ' hesap özeti' : 'Hesap özeti') + ':'];
+    hareketler.slice(0, 8).forEach(function (x) { sat.push('• ' + tarihTr(x.tarih) + ' ' + TUR[x.tur] + (x.belgeNo ? ' (' + x.belgeNo + ')' : '') + ': ' + para(x.tutar)); });
+    sat.push(Math.abs(b) < 0.005 ? 'Güncel bakiye: kapalı (borç/alacak yok).' : b > 0 ? 'Güncel bakiye: size ' + para(b) + ' borcumuz görünüyor.' : 'Güncel bakiye: ' + para(Math.abs(b)) + ' ödemeniz görünüyor.');
+    sat.push('Kayıtlarınızla farklıysa lütfen bildirin. Teşekkürler.');
+    return sat.join('\n');
+  }
+  // Telefonu wa.me biçimine çevirir (0532... -> 90532...). Geçersizse boş döner.
+  function telWa(t) {
+    var d = String(t || '').replace(/\D/g, '');
+    if (/^0\d{10}$/.test(d)) d = '9' + d; else if (/^5\d{9}$/.test(d)) d = '90' + d;
+    return /^90\d{10}$/.test(d) ? d : '';
+  }
+
   // Vadesi olan açık borç/alacaklar. Ödeme (tahsilat) aynı carinin en eski faturalarından başlayarak düşülür.
   // dagit: alış faturaları 'odeme' ile, satış faturaları 'tahsilat' ile kapanır. Dönüş: [{hareketId, cariId, tur, vade, kalan, gun}]
   // gun = vadeye kalan gün (bugun YYYY-MM-DD); negatif = gecikmiş.
@@ -303,6 +319,6 @@
 
   var api = { csv: csv, norm: norm, benzerlik: benzerlik, cariBul: cariBul, bakiyeEtkisi: bakiyeEtkisi, bakiye: bakiye,
     urunAnahtar: urunAnahtar, fiyatDegisim: fiyatDegisim, mukerrer: mukerrer, tutarlilik: tutarlilik, para: para,
-    ublOku: ublOku, geminiBelge: geminiBelge, saatFarki: saatFarki, personelAyOzeti: personelAyOzeti, urunOzet: urunOzet, ayOzet: ayOzet, acikVadeler: acikVadeler };
+    ublOku: ublOku, geminiBelge: geminiBelge, saatFarki: saatFarki, personelAyOzeti: personelAyOzeti, urunOzet: urunOzet, ayOzet: ayOzet, acikVadeler: acikVadeler, ekstreMetin: ekstreMetin, telWa: telWa };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KN = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -98,4 +98,10 @@ t('Açık vadeler: ödeme en eski faturadan düşer, vadesiz fatura da payı yer
   assert.deepEqual(v.map(x => [x.hareketId, x.kalan, x.gun, x.tur]), [[4, 80, 0, 'satis'], [2, 150, 7, 'alis']]);
   assert.deepEqual(KN.acikVadeler([{ id: 1, cariId: 1, tur: 'alis', tarih: '2026-11-01', tutar: 100, vade: '2026-11-20' }], '2026-12-03')[0].gun, -13);
 });
+t('WhatsApp: telefon biçimi ve ekstre metni', () => {
+  assert.equal(KN.telWa('0532 123 45 67'), '905321234567'); assert.equal(KN.telWa('532 123 45 67'), '905321234567'); assert.equal(KN.telWa('12345'), '');
+  const m = KN.ekstreMetin('Yıldız Gıda', 'Benim Restoran', 1000, [{ tarih: '2026-11-01', tur: 'alis', tutar: 1000, belgeNo: 'A1' }], x => x);
+  assert.ok(m.includes('Benim Restoran hesap özeti') && m.includes('size') && m.includes('A1'));
+  assert.ok(KN.ekstreMetin('X', '', -50, [], x => x).includes('ödemeniz'));
+});
 console.log(ok + ' test geçti');
