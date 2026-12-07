@@ -67,7 +67,7 @@
   }
   function bakiyeEtiket(b) {
     if (Math.abs(b) < 0.005) return h('span', { class: 'etiket i' }, 'Kapalı');
-    return h('span', { class: b > 0 ? 'pozitif' : 'negatif' }, para(Math.abs(b)) + (b > 0 ? ' borcumuz' : ' alacağımız'));
+    return h('span', { class: 'bk ' + (b > 0 ? 'pozitif' : 'negatif') }, h('b', null, para(Math.abs(b))), h('small', null, b > 0 ? 'borcumuz' : 'alacağımız'));
   }
   function indir(ad, icerik) {
     var url = URL.createObjectURL(new Blob([icerik], { type: 'text/csv;charset=utf-8' }));
@@ -104,11 +104,11 @@
   function git(yol) { location.hash = yol; }
 
   // ---------- yönlendirme ----------
-  var GORUNUM = { ana: ana, ekle: ekleSayfa, bekleyen: bekleyenSayfa, cariler: cariler, cari: cariDetay, urunler: urunler, urun: urunDetay, hareketler: hareketSayfa, personel: personelSayfa, p: personelDetay, ayar: ayarSayfa };
+  var GORUNUM = { ana: ana, ekle: ekleSayfa, bekleyen: bekleyenSayfa, cariler: cariler, cari: cariDetay, urunler: urunler, urun: urunDetay, hareketler: hareketSayfa, fatura: faturaSayfa, musavir: musavirSayfa, personel: personelSayfa, p: personelDetay, ayar: ayarSayfa };
   function yonlendir() {
     var p = (location.hash || '#/ana').replace(/^#\//, '').split('/');
     var ad = GORUNUM[p[0]] ? p[0] : 'ana';
-    var sekme = { hareketler: 'ana', bekleyen: 'ekle', cari: 'cariler', urun: 'urunler', p: 'personel', ayar: '' }[ad];
+    var sekme = { hareketler: 'ana', fatura: 'ana', musavir: 'ana', bekleyen: 'ekle', cari: 'cariler', urun: 'urunler', p: 'personel', ayar: '' }[ad];
     sekme = sekme === undefined ? ad : sekme;
     [].forEach.call($('alt').querySelectorAll('a'), function (a) { a.classList.toggle('aktif', a.getAttribute('data-s') === sekme); });
     var kutu = $('icerik'); kutu.textContent = '';
@@ -130,38 +130,46 @@
       .sort(function (x, y) { return y.tarih < x.tarih ? -1 : 1; }).slice(0, 6);
     var son = S.hareketler.slice().sort(function (x, y) { return y.tarih < x.tarih ? -1 : y.tarih > x.tarih ? 1 : y.id - x.id; }).slice(0, 6);
     var oz = KN.ayOzet(S.hareketler, bugun().slice(0, 7));
+    var alacak = 0, borc = 0;
+    S.cariler.forEach(function (c) { var b = cariBakiye(c.id); if (b > 0) borc += b; else alacak += -b; });
+    var top = alacak + borc, net = alacak - borc;
+    var kurulumVar = (!BULUT.hazir() && S.hareketler.length) || !a.gemini || (!uygulamaMi());
+    var tl = function (n) { return para(n).replace(/\s?₺/, ''); };
     return h('div', null,
-      h('div', { class: 'kahraman' },
-        h('div', { class: 'et' }, 'İŞLETME'),
-        h('div', { class: 'buyuk-sayi isim' }, a.unvan || 'KasaNot'),
-        h('div', { class: 'alt-sat' },
-          h('div', null, h('b', null, String(S.cariler.length)), h('span', null, 'Cari')),
-          h('div', null, h('b', null, String(bek)), h('span', null, 'Onay bekleyen')),
-          h('div', null, h('b', null, String(uyarilar.length)), h('span', null, 'Fiyat uyarısı')))),
+      h('div', { class: 'durum' },
+        h('div', { class: 'et' }, h('span', null, a.unvan || 'Genel durum'), h('em', null, ayAdi(bugun().slice(0, 7)))),
+        h('div', { class: 'ikili' },
+          h('div', null, h('div', { class: 'k' }, 'Alacağım'), h('div', { class: 'v a' }, tl(alacak), h('small', null, '₺'))),
+          h('div', null, h('div', { class: 'k' }, 'Borcum'), h('div', { class: 'v b' }, tl(borc), h('small', null, '₺')))),
+        top > 0 ? h('div', { class: 'oran' }, h('i', { class: 'a', style: 'width:' + Math.round(alacak / top * 100) + '%' }), h('i', { class: 'b', style: 'width:' + Math.round(borc / top * 100) + '%' })) : null,
+        h('div', { class: 'alt-n' }, top > 0 ? ['Net: ', h('b', null, (net >= 0 ? '+' : '−') + para(Math.abs(net)))] : 'Henüz cari hesabı yok. İlk fişinizi ekleyin.')),
       bek ? h('a', { class: 'kart satir', href: '#/ekle' }, h('div', { class: 'ikon-d u' }, ik('clock')), h('div', { class: 'orta' }, h('b', null, bek + ' belge onayınızı bekliyor'), h('span', { class: 'soluk' }, 'Kontrol edip onaylayın'))) : null,
-      h('label', { class: 'dugme birinci buyuk', style: 'margin:0 0 10px' }, ik('camera'), 'Fotoğraf çek',
+      h('label', { class: 'cekdugme' }, ik('camera'), 'Fiş / fatura çek',
         h('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none', onchange: hizliFoto })),
-      h('div', { class: 'hizli' },
-        h('a', { href: '#/ekle' }, h('span', { class: 'ik-d' }, ik('upload')), 'Dosya / elle'),
-        h('a', { href: '#/hareketler' }, h('span', { class: 'ik-d' }, ik('file')), 'Tüm hareketler')),
+      h('div', { class: 'kisayol' },
+        h('a', { href: '#/fatura' }, h('span', { class: 'ik-d' }, ik('file')), 'Fatura hazırla'),
+        h('a', { href: '#/musavir' }, h('span', { class: 'ik-d' }, ik('download')), 'Müşavire paket'),
+        h('a', { href: '#/hareketler' }, h('span', { class: 'ik-d' }, ik('wallet')), 'Hareketler'),
+        h('a', { href: '#/ekle' }, h('span', { class: 'ik-d' }, ik('upload')), 'Dosya / elle')),
       vadeKarti(),
-      h('h2', null, 'Bu ay · ' + ayAdi(bugun().slice(0, 7))),
-      h('div', { class: 'izgara dort' },
-        [['Alış (fatura/fiş)', oz.alis, 'k'], ['Satış', oz.satis, 'i'], ['Ödediklerimiz', oz.odeme, ''], ['Tahsilatlar', oz.tahsilat, '']].map(function (x) {
-          return h('a', { class: 'kart mini', href: '#/hareketler' }, h('div', { class: 'soluk' }, x[0]), h('div', { class: 'sayi' + (x[2] ? ' ' + x[2] : '') }, para(x[1])));
+      h('h2', null, 'Bu ay'),
+      h('div', { class: 'seritler' },
+        [['Alış', oz.alis, 'k2'], ['Satış', oz.satis, 'i'], ['Ödeme', oz.odeme, ''], ['Tahsilat', oz.tahsilat, '']].map(function (x) {
+          return h('a', { href: '#/hareketler' }, h('div', { class: 'k' }, x[0]), h('div', { class: 'v' + (x[2] ? ' ' + x[2] : '') }, tl(x[1])));
         })),
-      h('h2', null, 'Fiyat değişimi'),
-      h('div', { class: 'kart s0' }, uyarilar.length ? uyarilar.map(function (f) {
+      uyarilar.length ? h('h2', null, 'Fiyat değişimi') : null,
+      uyarilar.length ? h('div', { class: 'kart s0' }, uyarilar.map(function (f) {
         return h('a', { class: 'satir', href: '#/urun/' + encodeURIComponent(f.urun) },
           h('div', { class: 'ikon-d ' + (f.degisim > 0 ? 'k' : 'i') }, ik(f.degisim > 0 ? 'up' : 'down')),
           h('div', { class: 'orta' }, h('b', null, f.ad), h('span', { class: 'soluk' }, cariAd(f.cariId) + ' · ' + tarihTr(f.tarih))),
           h('div', { class: 'sag ' + (f.degisim > 0 ? 'pozitif' : 'negatif') }, '%' + Math.abs(f.degisim).toLocaleString('tr-TR'), h('div', { class: 'soluk' }, para(f.onceki) + ' → ' + para(f.birimFiyat))));
-      }) : bosKutu('tag', 'Henüz fiyat değişimi yok. Alış faturaları eklendikçe burada görünür.')),
+      })) : null,
       h('h2', null, 'Son hareketler'),
       h('div', { class: 'kart s0' }, son.length ? son.map(hareketSatiri) : bosKutu('wallet', 'Henüz hareket yok. İlk belgenizi ekleyin.')),
-      !BULUT.hazir() && S.hareketler.length ? h('div', { class: 'not' }, ik('alert'), h('span', null, 'Verileriniz yalnız bu cihazda duruyor. ', h('a', { href: '#/ayar' }, 'Bulut hesabı açın'), '; telefon ve bilgisayar aynı veriyi görsün, veri kaybolmasın.')) : null,
-      !a.gemini ? h('div', { class: 'not b' }, ik('alert'), h('span', null, 'Fotoğraf ve PDF okumak için ', h('a', { href: '#/ayar' }, 'Ayarlar'), '\'dan ücretsiz Gemini anahtarını girin. E-fatura XML dosyaları anahtarsız okunur.')) : null,
-      yukleKarti());
+      kurulumVar ? h('details', { class: 'kurulum' }, h('summary', null, 'Kurulum önerileri'),
+        !BULUT.hazir() && S.hareketler.length ? h('div', { class: 'not' }, ik('alert'), h('span', null, 'Verileriniz yalnız bu cihazda duruyor. ', h('a', { href: '#/ayar' }, 'Bulut hesabı açın'), '; telefon ve bilgisayar aynı veriyi görsün, veri kaybolmasın.')) : null,
+        !a.gemini ? h('div', { class: 'not b' }, ik('alert'), h('span', null, 'Fotoğraf ve PDF okumak için ', h('a', { href: '#/ayar' }, 'Ayarlar'), '\'dan Gemini anahtarını girin. E-fatura XML dosyaları anahtarsız okunur.')) : null,
+        yukleKarti()) : null);
   }
   function hizliFoto(e) {
     var d = e.target.files[0]; e.target.value = ''; if (!d) return;
@@ -177,13 +185,141 @@
   function vadeKarti() {
     var v = KN.acikVadeler(S.hareketler, bugun()).filter(function (x) { return x.gun <= 14; });
     if (!v.length) return null;
-    return h('div', null, h('h2', null, 'Vadesi yaklaşan / geçen'),
+    return h('div', null, h('h2', null, 'Yaklaşan ödemeler / tahsilatlar'),
       h('div', { class: 'kart s0' }, v.slice(0, 8).map(function (x) {
         var alis = x.tur === 'alis', gec = x.gun < 0;
         return h('a', { class: 'satir', href: '#/cari/' + x.cariId }, h('div', { class: 'ikon-d ' + (alis ? 'k' : 'i') }, ik(alis ? 'up' : 'down')),
           h('div', { class: 'orta' }, h('b', null, cariAd(x.cariId)), h('span', { class: 'soluk' }, (alis ? 'Ödenecek' : 'Tahsil edilecek') + ' · ' + tarihTr(x.vade).slice(0, 5))),
           h('div', { class: 'sag ' + (alis ? 'pozitif' : 'negatif') }, para(x.kalan), h('div', { class: gec ? 'pozitif' : 'soluk', style: 'font-size:13px' }, gec ? Math.abs(x.gun) + ' gün gecikti' : x.gun === 0 ? 'bugün' : x.gun + ' gün kaldı')));
       })));
+  }
+  // ---------- MALİ MÜŞAVİRE AYLIK PAKET ----------
+  var MY = bugun().slice(0, 7);
+  function uzanti(tip, ad) {
+    var m = /\.(\w{2,4})$/.exec(ad || ''); if (m) return m[1].toLowerCase();
+    return { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'application/pdf': 'pdf', 'text/xml': 'xml', 'application/xml': 'xml' }[tip] || 'bin';
+  }
+  function musavirSayfa() {
+    $('baslik').textContent = 'Aylık paket';
+    var kutu = h('div'), ayG = h('input', { type: 'month', value: MY, onchange: function () { MY = this.value || MY; yonlendir(); } });
+    var hr = S.hareketler.filter(function (x) { return String(x.tarih).slice(0, 7) === MY; }).sort(function (a, b) { return a.tarih < b.tarih ? -1 : a.tarih > b.tarih ? 1 : a.id - b.id; });
+    var oz = KN.ayOzet(S.hareketler, MY), belgeli = hr.filter(function (x) { return x.dosyaId; }).length, durum = h('div');
+    function hazirla() {
+      if (!hr.length) return bildir('Bu ayda kayıt yok.');
+      durum.textContent = ''; ekle(durum, h('div', { class: 'yukleme aktif' }, h('div', { class: 'don' }), h('div', { class: 'orta' }, h('span', null, 'Paket hazırlanıyor…'))));
+      var dosyalar = [], enc = function (t) { return new TextEncoder().encode(t); };
+      dosyalar.push({ ad: 'hareketler-' + MY + '.csv', veri: enc(ekstreCsv(hr)) });
+      var cs = [['Cari', 'Vergi/TC no', 'Güncel bakiye (artı=borcumuz, eksi=alacağımız)']];
+      S.cariler.slice().sort(function (a, b) { return KN.norm(a.unvan) < KN.norm(b.unvan) ? -1 : 1; }).forEach(function (c) { cs.push([c.unvan, c.vkn || '', cariBakiye(c.id)]); });
+      dosyalar.push({ ad: 'cari-bakiyeleri.csv', veri: enc(KN.csv(cs)) });
+      dosyalar.push({ ad: 'OKU.txt', veri: enc(['KasaNot ' + ayAdi(MY) + ' belge paketi', ayar().unvan ? 'İşletme: ' + ayar().unvan : '', '', 'Alış: ' + para(oz.alis), 'Satış: ' + para(oz.satis), 'Ödeme: ' + para(oz.odeme), 'Tahsilat: ' + para(oz.tahsilat), '', 'hareketler-' + MY + '.csv: ayın tüm kayıtları (Excel\'de açılır).', 'belgeler/: fiş ve fatura görselleri (dosya adı: tarih_cari_tür_tutar).', 'Bu paket yardımcı kayıttır; resmi muhasebe yerine geçmez.'].filter(function (x, i) { return i !== 1 || x; }).join('\r\n')) });
+      var kullanilan = {};
+      return hr.filter(function (x) { return x.dosyaId; }).reduce(function (p, x) {
+        return p.then(function () {
+          return DB.dosyaAl(x.dosyaId).then(function (d) {
+            if (!d || !d.blob) return;
+            return d.blob.arrayBuffer().then(function (ab) {
+              var ad = x.tarih + '_' + KN.dosyaAdi(cariAd(x.cariId)) + '_' + TUR_AD[x.tur] + '_' + String(x.tutar).replace('.', ',');
+              kullanilan[ad] = (kullanilan[ad] || 0) + 1; if (kullanilan[ad] > 1) ad += '_' + kullanilan[ad];
+              dosyalar.push({ ad: 'belgeler/' + ad + '.' + uzanti(d.tip, d.ad), veri: new Uint8Array(ab) });
+            });
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        var zip = KN.zipYap(dosyalar), ad = 'kasanot-' + MY + '.zip', blob = new Blob([zip], { type: 'application/zip' });
+        var f = typeof File === 'function' ? new File([blob], ad, { type: 'application/zip' }) : null;
+        durum.textContent = '';
+        if (f && navigator.canShare && navigator.canShare({ files: [f] })) {
+          return navigator.share({ files: [f], title: 'KasaNot ' + ayAdi(MY), text: (ayar().unvan || 'İşletmem') + ' ' + ayAdi(MY) + ' belgeleri ektedir.' }).catch(function (e) { if (e && e.name !== 'AbortError') throw e; });
+        }
+        var url = URL.createObjectURL(blob), l = h('a', { href: url, download: ad }); document.body.appendChild(l); l.click(); l.remove();
+        bildir('Paket indirildi: ' + ad + ' (' + (dosyalar.length - 3) + ' belge)', 5000);
+      }).catch(function (e) { durum.textContent = ''; ekle(durum, uyari('Paket hazırlanamadı: ' + (e && e.message || e), 'k')); });
+    }
+    return h('div', null,
+      h('div', { class: 'not b' }, ik('check'), h('span', null, 'Ay sonunda tek tuşla: ayın tüm kayıtları (Excel), cari bakiyeleri ve fiş/fatura görselleri bir ZIP dosyası olur. Telefonda "Paylaş" ekranı açılır, WhatsApp veya e-postayla mali müşavirinize gönderirsiniz.')),
+      ayG, h('div', { style: 'height:12px' }),
+      h('div', { class: 'izgara dort' }, [['Kayıt', hr.length + ' adet', ''], ['Belge görseli', belgeli + ' adet', ''], ['Alış', para(oz.alis), 'k'], ['Satış', para(oz.satis), 'i']].map(function (x) {
+        return h('div', { class: 'kart mini' }, h('div', { class: 'soluk' }, x[0]), h('div', { class: 'sayi' + (x[2] ? ' ' + x[2] : '') }, x[1]));
+      })),
+      hr.length < S.hareketler.length && !hr.length ? uyari('Bu ay için kayıt yok. Başka bir ay seçin.') : null,
+      durum,
+      h('button', { class: 'birinci buyuk', style: 'margin-top:6px', onclick: hazirla }, ik('up'), 'Paketi hazırla ve gönder'));
+  }
+
+  // ---------- FATURA HAZIRLA (taslak; yasal kesim GİB portalı / müşavir / entegratör) ----------
+  function faturaSayfa(cariId) {
+    $('baslik').textContent = 'Fatura';
+    var m = { unvan: '', vkn: '', vd: '', adres: '' }, kalemler = [{ ad: '', miktar: 1, fiyat: 0, kdv: 20 }], vade = '';
+    var c0 = cariId ? S.cariler.filter(function (x) { return x.id === +cariId; })[0] : null;
+    if (c0) m = { unvan: c0.unvan, vkn: c0.vkn || '', vd: c0.vd || '', adres: c0.adres || '' };
+    var kap = h('div'), kalemKutu = h('div'), toplamKutu = h('div'), cariSec;
+    var un = h('input', { value: m.unvan, placeholder: 'Ünvan veya ad soyad', oninput: function () { m.unvan = this.value; } }),
+      vk = h('input', { value: m.vkn, inputmode: 'numeric', placeholder: 'Vergi no (10) veya TC (11)', oninput: function () { m.vkn = this.value.replace(/\D/g, ''); } }),
+      vd = h('input', { value: m.vd, placeholder: 'Vergi dairesi', oninput: function () { m.vd = this.value; } }),
+      ad = h('input', { value: m.adres, placeholder: 'Adres', oninput: function () { m.adres = this.value; } });
+    cariSec = h('select', { onchange: function () {
+      var c = S.cariler.filter(function (x) { return x.id === +cariSec.value; })[0];
+      m = c ? { unvan: c.unvan, vkn: c.vkn || '', vd: c.vd || '', adres: c.adres || '' } : { unvan: '', vkn: '', vd: '', adres: '' };
+      un.value = m.unvan; vk.value = m.vkn; vd.value = m.vd; ad.value = m.adres;
+    } }, h('option', { value: '' }, '＋ Yeni müşteri'), S.cariler.map(function (c) { return h('option', { value: c.id }, c.unvan); }));
+    if (c0) cariSec.value = String(c0.id);
+    function ciz() {
+      kalemKutu.textContent = '';
+      kalemler.forEach(function (k, i) {
+        ekle(kalemKutu, h('div', { class: 'kalem' },
+          h('input', { value: k.ad, placeholder: 'Ne sattınız? (hizmet / ürün)', oninput: function () { k.ad = this.value; } }),
+          h('div', { class: 'uc' },
+            h('div', null, h('label', null, 'Miktar'), h('input', { value: String(k.miktar).replace('.', ','), inputmode: 'decimal', oninput: function () { k.miktar = sayi(this.value); topla(); } })),
+            h('div', null, h('label', null, 'Birim fiyat (KDV hariç)'), h('input', { value: k.fiyat ? String(k.fiyat).replace('.', ',') : '', inputmode: 'decimal', oninput: function () { k.fiyat = sayi(this.value); topla(); } })),
+            h('div', null, h('label', null, 'KDV %'), h('select', { onchange: function () { k.kdv = +this.value; topla(); } }, [0, 1, 10, 20].map(function (o) { return h('option', { value: o, selected: o === k.kdv ? true : null }, '%' + o); })))),
+          kalemler.length > 1 ? h('button', { class: 'tehlike kucuk', style: 'margin-top:8px', onclick: function () { kalemler.splice(i, 1); ciz(); topla(); } }, 'Satırı sil') : null));
+      });
+      ekle(kalemKutu, h('button', { onclick: function () { kalemler.push({ ad: '', miktar: 1, fiyat: 0, kdv: 20 }); ciz(); } }, ik('plus'), 'Kalem ekle'));
+      topla();
+    }
+    function topla() {
+      var hs = KN.faturaHesap(kalemler);
+      toplamKutu.textContent = '';
+      ekle(toplamKutu, h('div', { class: 'kart' },
+        h('div', { class: 'satir', style: 'border:0;padding:4px 0' }, h('div', { class: 'orta soluk' }, 'KDV hariç'), h('div', { class: 'sag' }, para(hs.araToplam))),
+        h('div', { class: 'satir', style: 'border:0;padding:4px 0' }, h('div', { class: 'orta soluk' }, 'KDV'), h('div', { class: 'sag' }, para(hs.kdv))),
+        h('div', { class: 'satir', style: 'border:0;padding:8px 0 0' }, h('b', { class: 'orta' }, 'Genel toplam'), h('div', { class: 'sag sayi' }, para(hs.toplam)))));
+    }
+    function hazirMi() {
+      var hs = KN.faturaHesap(kalemler);
+      if (!m.unvan.trim()) { bildir('Alıcı ünvanı girin.'); return null; }
+      if (!(hs.toplam > 0)) { bildir('En az bir kalem ve tutar girin.'); return null; }
+      return hs;
+    }
+    function metin(hs) { return KN.faturaMetin(m, hs, tarihTr, bugun()); }
+    function kaydet(hs) {
+      var c = S.cariler.filter(function (x) { return x.id === +cariSec.value; })[0];
+      var p = c ? Promise.resolve(c) : DB.koy('cariler', { unvan: m.unvan.trim(), vkn: m.vkn, vd: m.vd, adres: m.adres, tel: '', not: '', olusturma: bugun() }).then(function (id) { return { id: id }; });
+      return p.then(function (cc) {
+        if (c && (m.vd !== (c.vd || '') || m.adres !== (c.adres || '') || m.vkn !== (c.vkn || ''))) { c.vd = m.vd; c.adres = m.adres; c.vkn = m.vkn; DB.koy('cariler', c); }
+        return DB.koy('hareketler', { cariId: cc.id, tarih: bugun(), tur: 'satis', tutar: hs.toplam, belgeNo: '', dosyaId: 0, aciklama: 'Fatura: ' + (kalemler[0].ad || ''), kalemSayisi: kalemler.length, kdv: hs.kdv, vade: /^\d{4}-\d{2}-\d{2}$/.test(vade) ? vade : '' }).then(function () { return cc.id; });
+      });
+    }
+    function paylas(hs, no) {
+      var l = h('a', { href: 'https://wa.me/' + (no || '') + '?text=' + encodeURIComponent(metin(hs)), target: '_blank', rel: 'noopener' });
+      document.body.appendChild(l); l.click(); l.remove();
+    }
+    var vadeG = h('input', { type: 'date', oninput: function () { vade = this.value; } });
+    kap.appendChild(h('div', null,
+      h('div', { class: 'not b' }, ik('alert'), h('span', null, 'Bu ekran faturayı hazırlar, yasal fatura kesmez. Faturayı GİB e-Arşiv Portal\'dan siz veya mali müşaviriniz keser; kesince "Satış olarak kaydet" deyin.')),
+      h('div', { class: 'kart' }, h('b', null, 'Alıcı'), h('label', null, 'Müşteri'), cariSec, h('label', null, 'Ünvan / ad soyad'), un, h('label', null, 'VKN / TC'), vk, h('label', null, 'Vergi dairesi'), vd, h('label', null, 'Adres'), ad),
+      h('h2', null, 'Ne sattınız?'), kalemKutu, toplamKutu,
+      h('div', { class: 'kart' }, h('label', null, 'Ödeme vadesi (isteğe bağlı)'), vadeG),
+      h('div', { style: 'display:flex;flex-direction:column;gap:10px;margin:14px 0 110px' },
+        h('button', { class: 'birinci buyuk', onclick: function () { var hs = hazirMi(); if (hs) paylas(hs, ''); } }, ik('up'), 'Mali müşavire gönder (WhatsApp)'),
+        h('button', { class: 'buyuk', onclick: function () {
+          var hs = hazirMi(); if (!hs) return;
+          (navigator.clipboard ? navigator.clipboard.writeText(metin(hs)) : Promise.reject()).then(function () { bildir('Kopyalandı. GİB portalına yapıştırın.', 4000); }, function () { bildir('Kopyalanamadı; "WhatsApp" ile gönderip oradan alabilirsiniz.', 4000); });
+        } }, ik('file'), 'GİB portalı için kopyala'),
+        h('button', { class: 'buyuk', onclick: function () { var hs = hazirMi(); if (!hs) return; onay('Fatura kesildiyse satış olarak kaydedilsin mi? (Cariye ' + para(hs.toplam) + ' alacak yazılır.)', function () { kaydet(hs).then(function (id) { bildir('Satış olarak kaydedildi'); git('#/cari/' + id); }); }); } }, ik('check'), 'Kesildi: satış olarak kaydet'))));
+    ciz();
+    return kap;
   }
   function hareketSatiri(x) {
     return h('a', { class: 'satir', href: '#/cari/' + x.cariId }, avatar(cariAd(x.cariId)),
@@ -483,7 +619,7 @@
     return h('div', null,
       h('div', { class: 'kart' }, h('div', { class: 'satir', style: 'padding:0 0 10px;border:0' }, avatar(c.unvan, true), h('div', { class: 'orta' }, h('b', { style: 'white-space:normal' }, c.unvan), h('span', { class: 'soluk', style: 'white-space:normal' }, [c.vkn, c.tel, c.not].filter(Boolean).join(' · ') || 'Ek bilgi yok'))),
         h('div', { class: 'sayi' }, bakiyeEtiket(b)),
-        h('div', { class: 'yan' }, h('button', { class: 'birinci', onclick: manuel }, 'Ödeme / tahsilat gir'), hr.length ? h('button', { onclick: whatsapp }, ik('up'), 'WhatsApp\'tan gönder') : null, h('button', { onclick: function () { cariForm(c); } }, 'Düzenle'),
+        h('div', { class: 'yan' }, h('button', { class: 'birinci', onclick: manuel }, 'Ödeme / tahsilat gir'), hr.length ? h('button', { onclick: whatsapp }, ik('up'), 'WhatsApp\'tan gönder') : null, h('button', { onclick: function () { git('#/fatura/' + c.id); } }, ik('file'), 'Fatura hazırla'), h('button', { onclick: function () { cariForm(c); } }, 'Düzenle'),
           hr.length ? h('button', { onclick: function () { indir('ekstre-' + KN.norm(c.unvan).replace(/ /g, '-').slice(0, 30) + '.csv', ekstreCsv(hr.slice().reverse())); } }, 'Ekstre (Excel)') : null,
           !hr.length ? h('button', { class: 'tehlike', onclick: function () { onay('Cari silinsin mi?', function () { DB.sil('cariler', c.id).then(function () { git('#/cariler'); }); }, true); } }, 'Sil') : null)),
       h('h2', null, 'Hareketler'),

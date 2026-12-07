@@ -284,6 +284,55 @@
     return /^90\d{10}$/.test(d) ? d : '';
   }
 
+  // Fatura taslağı hesabı. Kalem: {ad, miktar, fiyat (KDV hariç birim), kdv (%)}. Dönüş: kalem toplamları, KDV oranına göre dökümü, genel toplam.
+  function faturaHesap(kalemler) {
+    var r = function (n) { return Math.round(n * 100) / 100; }, ara = 0, kdv = 0, oran = {};
+    var satirlar = kalemler.map(function (k) {
+      var t = r((Number(k.miktar) || 0) * (Number(k.fiyat) || 0)), o = Number(k.kdv) || 0, v = r(t * o / 100);
+      ara += t; kdv += v; oran[o] = r((oran[o] || 0) + v);
+      return { ad: k.ad, miktar: Number(k.miktar) || 0, fiyat: Number(k.fiyat) || 0, kdv: o, tutar: t, kdvTutar: v };
+    });
+    return { satirlar: satirlar, araToplam: r(ara), kdv: r(kdv), oranlar: oran, toplam: r(ara + kdv) };
+  }
+  // Müşavire / portala kopyalanacak sade metin
+  function faturaMetin(m, h, tarihTr, bugunStr) {
+    var s = ['Fatura kesilmesi rica olunur (e-Arşiv / e-Fatura):', '', 'Alıcı: ' + (m.unvan || '—')];
+    if (m.vkn) s.push('VKN/TC: ' + m.vkn); if (m.vd) s.push('Vergi dairesi: ' + m.vd); if (m.adres) s.push('Adres: ' + m.adres);
+    s.push('Fatura tarihi: ' + tarihTr(bugunStr), '');
+    h.satirlar.forEach(function (k, i) { s.push((i + 1) + '. ' + (k.ad || 'Kalem') + ' — ' + k.miktar + ' x ' + para(k.fiyat) + ' (KDV %' + k.kdv + ') = ' + para(k.tutar)); });
+    s.push('', 'KDV hariç: ' + para(h.araToplam), 'KDV: ' + para(h.kdv), 'Genel toplam: ' + para(h.toplam));
+    return s.join('\n');
+  }
+
+  // --- ZIP (sıkıştırmasız "store"), tarayıcıda ve Node'da çalışır ---
+  var CRC_T = null;
+  function crc32(u8) {
+    if (!CRC_T) { CRC_T = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC_T[n] = c >>> 0; } }
+    var c2 = 0xFFFFFFFF; for (var i = 0; i < u8.length; i++) c2 = CRC_T[(c2 ^ u8[i]) & 0xFF] ^ (c2 >>> 8);
+    return (c2 ^ 0xFFFFFFFF) >>> 0;
+  }
+  function utf8(str) { return typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(str) : Buffer.from(str, 'utf8'); }
+  // dosyalar: [{ad, veri: Uint8Array}] -> Uint8Array (zip). Ad UTF-8 işaretli.
+  function zipYap(dosyalar) {
+    var parcalar = [], merkez = [], ofs = 0;
+    function u16(n) { return [n & 255, (n >>> 8) & 255]; }
+    function u32(n) { return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]; }
+    dosyalar.forEach(function (d) {
+      var ad = utf8(d.ad), c = crc32(d.veri), boy = d.veri.length;
+      var yerel = [0x50, 0x4B, 3, 4].concat(u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(c), u32(boy), u32(boy), u16(ad.length), u16(0));
+      parcalar.push(Uint8Array.from(yerel), ad, d.veri);
+      merkez.push(Uint8Array.from([0x50, 0x4B, 1, 2].concat(u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(c), u32(boy), u32(boy), u16(ad.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(ofs))), ad);
+      ofs += yerel.length + ad.length + boy;
+    });
+    var mb = merkez.reduce(function (t, x) { return t + x.length; }, 0);
+    var son = Uint8Array.from([0x50, 0x4B, 5, 6].concat(u16(0), u16(0), u16(dosyalar.length), u16(dosyalar.length), u32(mb), u32(ofs), u16(0)));
+    var hepsi = parcalar.concat(merkez, [son]), toplam = hepsi.reduce(function (t, x) { return t + x.length; }, 0), out = new Uint8Array(toplam), o = 0;
+    hepsi.forEach(function (x) { out.set(x, o); o += x.length; });
+    return out;
+  }
+  // Dosya adında sorun çıkaran karakterleri temizler
+  function dosyaAdi(s) { return String(s || 'belge').replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'belge'; }
+
   // Vadesi olan açık borç/alacaklar. Ödeme (tahsilat) aynı carinin en eski faturalarından başlayarak düşülür.
   // dagit: alış faturaları 'odeme' ile, satış faturaları 'tahsilat' ile kapanır. Dönüş: [{hareketId, cariId, tur, vade, kalan, gun}]
   // gun = vadeye kalan gün (bugun YYYY-MM-DD); negatif = gecikmiş.
@@ -319,6 +368,6 @@
 
   var api = { csv: csv, norm: norm, benzerlik: benzerlik, cariBul: cariBul, bakiyeEtkisi: bakiyeEtkisi, bakiye: bakiye,
     urunAnahtar: urunAnahtar, fiyatDegisim: fiyatDegisim, mukerrer: mukerrer, tutarlilik: tutarlilik, para: para,
-    ublOku: ublOku, geminiBelge: geminiBelge, saatFarki: saatFarki, personelAyOzeti: personelAyOzeti, urunOzet: urunOzet, ayOzet: ayOzet, acikVadeler: acikVadeler, ekstreMetin: ekstreMetin, telWa: telWa };
+    ublOku: ublOku, geminiBelge: geminiBelge, saatFarki: saatFarki, personelAyOzeti: personelAyOzeti, urunOzet: urunOzet, ayOzet: ayOzet, acikVadeler: acikVadeler, ekstreMetin: ekstreMetin, telWa: telWa, faturaHesap: faturaHesap, faturaMetin: faturaMetin, zipYap: zipYap, crc32: crc32, dosyaAdi: dosyaAdi };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KN = api;
 })(typeof self !== 'undefined' ? self : this);

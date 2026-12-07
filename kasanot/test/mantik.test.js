@@ -104,4 +104,19 @@ t('WhatsApp: telefon biçimi ve ekstre metni', () => {
   assert.ok(m.includes('Benim Restoran hesap özeti') && m.includes('size') && m.includes('A1'));
   assert.ok(KN.ekstreMetin('X', '', -50, [], x => x).includes('ödemeniz'));
 });
+t('Fatura taslağı: KDV oranına göre döküm ve toplam', () => {
+  const h = KN.faturaHesap([{ ad: 'İşçilik', miktar: 2, fiyat: 500, kdv: 20 }, { ad: 'Yemek', miktar: 1, fiyat: 100, kdv: 10 }]);
+  assert.equal(h.araToplam, 1100); assert.equal(h.kdv, 210); assert.equal(h.toplam, 1310); assert.deepEqual(h.oranlar, { 20: 200, 10: 10 });
+  const m = KN.faturaMetin({ unvan: 'Ali Ltd.', vkn: '1234567890' }, h, x => x, '2026-12-03');
+  assert.ok(m.includes('Ali Ltd.') && m.includes('Genel toplam') && m.includes('KDV %20'));
+});
+t('ZIP: geçerli arşiv (unzip ile doğrulanır), CRC ve Türkçe dosya adı', () => {
+  assert.equal(KN.crc32(Buffer.from('123456789')), 0xCBF43926);
+  const z = KN.zipYap([{ ad: 'ozet/Şubat.csv', veri: Buffer.from('a;b\n1;2') }, { ad: 'fis.jpg', veri: Buffer.from([1, 2, 3, 255]) }]);
+  const fs = require('fs'), os = require('os'), cp = require('child_process'), d = fs.mkdtempSync(os.tmpdir() + '/zt-');
+  fs.writeFileSync(d + '/t.zip', Buffer.from(z));
+  const out = cp.spawnSync('python3', ['-I', '-c', 'import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);print(z.testzip());print(sorted(z.namelist()));print(z.read("fis.jpg").hex())', d + '/t.zip'], { encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr); assert.ok(out.stdout.startsWith('None'), out.stdout); assert.ok(out.stdout.includes('Şubat.csv')); assert.ok(out.stdout.includes('010203ff'));
+  assert.equal(KN.dosyaAdi('A/B:C*?'), 'A B C');
+});
 console.log(ok + ' test geçti');
