@@ -67,7 +67,7 @@
   }
   function bakiyeEtiket(b) {
     if (Math.abs(b) < 0.005) return h('span', { class: 'etiket i' }, 'Kapalı');
-    return h('span', { class: b > 0 ? 'pozitif' : 'negatif' }, para(Math.abs(b)) + (b > 0 ? ' borcumuz' : ' alacağımız'));
+    return h('span', { class: 'bk ' + (b > 0 ? 'pozitif' : 'negatif') }, h('b', null, para(Math.abs(b))), h('small', null, b > 0 ? 'borcumuz' : 'alacağımız'));
   }
   function indir(ad, icerik) {
     var url = URL.createObjectURL(new Blob([icerik], { type: 'text/csv;charset=utf-8' }));
@@ -130,40 +130,46 @@
       .sort(function (x, y) { return y.tarih < x.tarih ? -1 : 1; }).slice(0, 6);
     var son = S.hareketler.slice().sort(function (x, y) { return y.tarih < x.tarih ? -1 : y.tarih > x.tarih ? 1 : y.id - x.id; }).slice(0, 6);
     var oz = KN.ayOzet(S.hareketler, bugun().slice(0, 7));
+    var alacak = 0, borc = 0;
+    S.cariler.forEach(function (c) { var b = cariBakiye(c.id); if (b > 0) borc += b; else alacak += -b; });
+    var top = alacak + borc, net = alacak - borc;
+    var kurulumVar = (!BULUT.hazir() && S.hareketler.length) || !a.gemini || (!uygulamaMi());
+    var tl = function (n) { return para(n).replace(/\s?₺/, ''); };
     return h('div', null,
-      h('div', { class: 'kahraman' },
-        h('div', { class: 'et' }, 'İŞLETME'),
-        h('div', { class: 'buyuk-sayi isim' }, a.unvan || 'KasaNot'),
-        h('div', { class: 'alt-sat' },
-          h('div', null, h('b', null, String(S.cariler.length)), h('span', null, 'Cari')),
-          h('div', null, h('b', null, String(bek)), h('span', null, 'Onay bekleyen')),
-          h('div', null, h('b', null, String(uyarilar.length)), h('span', null, 'Fiyat uyarısı')))),
+      h('div', { class: 'durum' },
+        h('div', { class: 'et' }, h('span', null, a.unvan || 'Genel durum'), h('em', null, ayAdi(bugun().slice(0, 7)))),
+        h('div', { class: 'ikili' },
+          h('div', null, h('div', { class: 'k' }, 'Alacağım'), h('div', { class: 'v a' }, tl(alacak), h('small', null, '₺'))),
+          h('div', null, h('div', { class: 'k' }, 'Borcum'), h('div', { class: 'v b' }, tl(borc), h('small', null, '₺')))),
+        top > 0 ? h('div', { class: 'oran' }, h('i', { class: 'a', style: 'width:' + Math.round(alacak / top * 100) + '%' }), h('i', { class: 'b', style: 'width:' + Math.round(borc / top * 100) + '%' })) : null,
+        h('div', { class: 'alt-n' }, top > 0 ? ['Net: ', h('b', null, (net >= 0 ? '+' : '−') + para(Math.abs(net)))] : 'Henüz cari hesabı yok. İlk fişinizi ekleyin.')),
       bek ? h('a', { class: 'kart satir', href: '#/ekle' }, h('div', { class: 'ikon-d u' }, ik('clock')), h('div', { class: 'orta' }, h('b', null, bek + ' belge onayınızı bekliyor'), h('span', { class: 'soluk' }, 'Kontrol edip onaylayın'))) : null,
-      h('label', { class: 'dugme birinci buyuk', style: 'margin:0 0 10px' }, ik('camera'), 'Fotoğraf çek',
+      h('label', { class: 'cekdugme' }, ik('camera'), 'Fiş / fatura çek',
         h('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none', onchange: hizliFoto })),
-      h('div', { class: 'hizli' },
-        h('a', { href: '#/ekle' }, h('span', { class: 'ik-d' }, ik('upload')), 'Dosya / elle'),
+      h('div', { class: 'kisayol' },
         h('a', { href: '#/fatura' }, h('span', { class: 'ik-d' }, ik('file')), 'Fatura hazırla'),
-        h('a', { href: '#/hareketler' }, h('span', { class: 'ik-d' }, ik('wallet')), 'Tüm hareketler'),
-        h('a', { href: '#/musavir' }, h('span', { class: 'ik-d' }, ik('download')), 'Müşavire paket')),
+        h('a', { href: '#/musavir' }, h('span', { class: 'ik-d' }, ik('download')), 'Müşavire paket'),
+        h('a', { href: '#/hareketler' }, h('span', { class: 'ik-d' }, ik('wallet')), 'Hareketler'),
+        h('a', { href: '#/ekle' }, h('span', { class: 'ik-d' }, ik('upload')), 'Dosya / elle')),
       vadeKarti(),
-      h('h2', null, 'Bu ay · ' + ayAdi(bugun().slice(0, 7))),
-      h('div', { class: 'izgara dort' },
-        [['Alış (fatura/fiş)', oz.alis, 'k'], ['Satış', oz.satis, 'i'], ['Ödediklerimiz', oz.odeme, ''], ['Tahsilatlar', oz.tahsilat, '']].map(function (x) {
-          return h('a', { class: 'kart mini', href: '#/hareketler' }, h('div', { class: 'soluk' }, x[0]), h('div', { class: 'sayi' + (x[2] ? ' ' + x[2] : '') }, para(x[1])));
+      h('h2', null, 'Bu ay'),
+      h('div', { class: 'seritler' },
+        [['Alış', oz.alis, 'k2'], ['Satış', oz.satis, 'i'], ['Ödeme', oz.odeme, ''], ['Tahsilat', oz.tahsilat, '']].map(function (x) {
+          return h('a', { href: '#/hareketler' }, h('div', { class: 'k' }, x[0]), h('div', { class: 'v' + (x[2] ? ' ' + x[2] : '') }, tl(x[1])));
         })),
-      h('h2', null, 'Fiyat değişimi'),
-      h('div', { class: 'kart s0' }, uyarilar.length ? uyarilar.map(function (f) {
+      uyarilar.length ? h('h2', null, 'Fiyat değişimi') : null,
+      uyarilar.length ? h('div', { class: 'kart s0' }, uyarilar.map(function (f) {
         return h('a', { class: 'satir', href: '#/urun/' + encodeURIComponent(f.urun) },
           h('div', { class: 'ikon-d ' + (f.degisim > 0 ? 'k' : 'i') }, ik(f.degisim > 0 ? 'up' : 'down')),
           h('div', { class: 'orta' }, h('b', null, f.ad), h('span', { class: 'soluk' }, cariAd(f.cariId) + ' · ' + tarihTr(f.tarih))),
           h('div', { class: 'sag ' + (f.degisim > 0 ? 'pozitif' : 'negatif') }, '%' + Math.abs(f.degisim).toLocaleString('tr-TR'), h('div', { class: 'soluk' }, para(f.onceki) + ' → ' + para(f.birimFiyat))));
-      }) : bosKutu('tag', 'Henüz fiyat değişimi yok. Alış faturaları eklendikçe burada görünür.')),
+      })) : null,
       h('h2', null, 'Son hareketler'),
       h('div', { class: 'kart s0' }, son.length ? son.map(hareketSatiri) : bosKutu('wallet', 'Henüz hareket yok. İlk belgenizi ekleyin.')),
-      !BULUT.hazir() && S.hareketler.length ? h('div', { class: 'not' }, ik('alert'), h('span', null, 'Verileriniz yalnız bu cihazda duruyor. ', h('a', { href: '#/ayar' }, 'Bulut hesabı açın'), '; telefon ve bilgisayar aynı veriyi görsün, veri kaybolmasın.')) : null,
-      !a.gemini ? h('div', { class: 'not b' }, ik('alert'), h('span', null, 'Fotoğraf ve PDF okumak için ', h('a', { href: '#/ayar' }, 'Ayarlar'), '\'dan ücretsiz Gemini anahtarını girin. E-fatura XML dosyaları anahtarsız okunur.')) : null,
-      yukleKarti());
+      kurulumVar ? h('details', { class: 'kurulum' }, h('summary', null, 'Kurulum önerileri'),
+        !BULUT.hazir() && S.hareketler.length ? h('div', { class: 'not' }, ik('alert'), h('span', null, 'Verileriniz yalnız bu cihazda duruyor. ', h('a', { href: '#/ayar' }, 'Bulut hesabı açın'), '; telefon ve bilgisayar aynı veriyi görsün, veri kaybolmasın.')) : null,
+        !a.gemini ? h('div', { class: 'not b' }, ik('alert'), h('span', null, 'Fotoğraf ve PDF okumak için ', h('a', { href: '#/ayar' }, 'Ayarlar'), '\'dan Gemini anahtarını girin. E-fatura XML dosyaları anahtarsız okunur.')) : null,
+        yukleKarti()) : null);
   }
   function hizliFoto(e) {
     var d = e.target.files[0]; e.target.value = ''; if (!d) return;
@@ -179,7 +185,7 @@
   function vadeKarti() {
     var v = KN.acikVadeler(S.hareketler, bugun()).filter(function (x) { return x.gun <= 14; });
     if (!v.length) return null;
-    return h('div', null, h('h2', null, 'Vadesi yaklaşan / geçen'),
+    return h('div', null, h('h2', null, 'Yaklaşan ödemeler / tahsilatlar'),
       h('div', { class: 'kart s0' }, v.slice(0, 8).map(function (x) {
         var alis = x.tur === 'alis', gec = x.gun < 0;
         return h('a', { class: 'satir', href: '#/cari/' + x.cariId }, h('div', { class: 'ikon-d ' + (alis ? 'k' : 'i') }, ik(alis ? 'up' : 'down')),
